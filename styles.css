@@ -590,9 +590,70 @@ select {
 /* Category Chip Rail */
 .category-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+.category-bar-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cat-add-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--signal-cobalt-border);
+  background: var(--signal-cobalt-soft);
+  color: #1944A8;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.cat-add-btn:hover {
+  background: var(--signal-cobalt);
+  border-color: var(--signal-cobalt);
+  color: #FFFFFF;
+}
+
+.cat-delete-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(201, 51, 43, 0.42);
+  background: var(--signal-crimson-soft);
+  color: #B91C1C;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.cat-delete-btn:hover {
+  background: var(--signal-crimson);
+  border-color: var(--signal-crimson);
+  color: #FFFFFF;
+}
+
+.cat-delete-btn[hidden] {
+  display: none;
 }
 
 .category-bar-label {
@@ -825,6 +886,29 @@ select {
 .pad-stop-btn:hover {
   background: var(--signal-crimson);
   color: #FFFFFF;
+}
+
+.pad-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.pad-delete-btn:hover,
+.pad-delete-btn:focus-visible {
+  outline: none;
+  border-color: rgba(201, 51, 43, 0.38);
+  background: var(--signal-crimson-soft);
+  color: var(--signal-crimson);
 }
 
 .pad-body {
@@ -2014,6 +2098,68 @@ select {
 
 .modal-btn-danger[hidden] {
   display: none;
+}
+
+.modal-icon-box.is-danger {
+  border-color: rgba(201, 51, 43, 0.4);
+  background: var(--signal-crimson-soft);
+  color: var(--signal-crimson);
+}
+
+.modal-offline-note {
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(217, 107, 22, 0.42);
+  background: #FFFBEB;
+  color: #92400E;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.modal-offline-note[hidden] {
+  display: none;
+}
+
+.modal-offline-note code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(146, 64, 14, 0.1);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.btn-danger-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--radius-md);
+  border: 1px solid #B02B24;
+  background: var(--signal-crimson);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 #8E1F19;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-danger-solid:hover:not(:disabled) {
+  background: #B02B24;
+}
+
+.btn-danger-solid:active:not(:disabled) {
+  transform: translateY(1.5px);
+  box-shadow: 0 0.5px 0 #8E1F19;
+}
+
+.btn-danger-solid:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 
 /* =========================================

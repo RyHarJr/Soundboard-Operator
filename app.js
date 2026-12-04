@@ -2,7 +2,7 @@
   "use strict";
 
   var ALL_QUEUE_KEY = "__all__";
-  var LOCAL_HELPER_ORIGIN = "http://127.0.0.1:3456";
+  var LOCAL_HELPER_ORIGIN = "http://127.0.0.1:2255";
   var STORAGE_API_KEY = "soundboard_ryhar_api_key";
   var STORAGE_API_PROMPTED = "soundboard_api_key_prompted";
   var SUPPORTED_AUDIO_RE = /\.(wav|mp3|ogg|m4a|flac|webm|aac)$/i;
@@ -47,7 +47,10 @@
     queueCurrentId: null,
     helperOnline: false,
     isDownloading: false,
-    apiKey: ""
+    apiKey: "",
+    pendingDelete: null,
+    isDeleting: false,
+    isCreatingCategory: false
   };
 
   var dom = {
@@ -119,6 +122,27 @@
     apiKeyClearBtn: document.getElementById("api-key-clear-btn"),
     apiKeySkipBtn: document.getElementById("api-key-skip-btn"),
     apiKeySaveBtn: document.getElementById("api-key-save-btn"),
+    deleteCategoryBtn: document.getElementById("delete-category-btn"),
+    deleteCategoryLabel: document.getElementById("delete-category-label"),
+    deleteConfirmModal: document.getElementById("delete-confirm-modal"),
+    deleteModalClose: document.getElementById("delete-modal-close"),
+    deleteConfirmTitle: document.getElementById("delete-confirm-title"),
+    deleteConfirmDesc: document.getElementById("delete-confirm-desc"),
+    deleteOfflineNote: document.getElementById("delete-offline-note"),
+    deleteConfirmAlert: document.getElementById("delete-confirm-alert"),
+    deleteConfirmAlertText: document.getElementById("delete-confirm-alert-text"),
+    deleteCancelBtn: document.getElementById("delete-cancel-btn"),
+    deleteConfirmBtn: document.getElementById("delete-confirm-btn"),
+    addCategoryBtn: document.getElementById("add-category-btn"),
+    createCategoryModal: document.getElementById("create-category-modal"),
+    createCategoryClose: document.getElementById("create-category-close"),
+    createCategoryForm: document.getElementById("create-category-form"),
+    newCategoryInput: document.getElementById("new-category-input"),
+    createCatOfflineNote: document.getElementById("create-cat-offline-note"),
+    createCategoryAlert: document.getElementById("create-category-alert"),
+    createCategoryAlertText: document.getElementById("create-category-alert-text"),
+    createCategoryCancel: document.getElementById("create-category-cancel"),
+    createCategorySave: document.getElementById("create-category-save"),
     soundGrid: document.getElementById("sound-grid"),
     emptyState: document.getElementById("empty-state"),
     emptyTitle: document.getElementById("empty-title"),
@@ -1246,6 +1270,14 @@
     data.names.forEach(function (catName) {
       dom.categoryRail.appendChild(makeChip(catName, catName, data.catCounts.get(catName)));
     });
+    if (dom.deleteCategoryBtn) {
+      var canDeleteCategory = state.selectedCategory !== "all";
+      dom.deleteCategoryBtn.hidden = !canDeleteCategory;
+      if (canDeleteCategory && dom.deleteCategoryLabel) {
+        dom.deleteCategoryLabel.textContent = "Hapus " + state.selectedCategory;
+        dom.deleteCategoryBtn.title = "Hapus kategori \"" + state.selectedCategory + "\"";
+      }
+    }
     syncUrlImportBarUI();
   }
 
@@ -1275,6 +1307,32 @@
         (s.key && s.key.toLowerCase() === q)
       );
     });
+  }
+
+  function createPadDeleteButton(sound) {
+    var delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "pad-delete-btn";
+    delBtn.setAttribute("aria-label", "Hapus " + sound.name);
+    delBtn.title = "Hapus sound ini";
+    delBtn.innerHTML =
+      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<polyline points="3 6 5 6 21 6"></polyline>' +
+      '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>' +
+      '<path d="M10 11v6"></path>' +
+      '<path d="M14 11v6"></path>' +
+      '<path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>' +
+      '</svg>';
+    delBtn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      openDeleteConfirmModal({ kind: "sound", sound: sound });
+    });
+    delBtn.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") {
+        ev.stopPropagation();
+      }
+    });
+    return delBtn;
   }
 
   function createPadElement(sound) {
@@ -1321,6 +1379,7 @@
       fadeStopPad(sound.id);
     });
     topRight.appendChild(stopBtn);
+    topRight.appendChild(createPadDeleteButton(sound));
 
     if (sound.key) {
       var keycap = document.createElement("kbd");
@@ -1541,6 +1600,7 @@
     actions.appendChild(upBtn);
     actions.appendChild(downBtn);
     actions.appendChild(stopBtn);
+    actions.appendChild(createPadDeleteButton(sound));
 
     if (sound.key) {
       var keycap = document.createElement("kbd");
@@ -2226,6 +2286,309 @@
     showToast("info", "API Key dihapus dari browser.");
   }
 
+  function showDeleteAlert(message) {
+    if (!dom.deleteConfirmAlert || !dom.deleteConfirmAlertText) return;
+    dom.deleteConfirmAlertText.textContent = message;
+    dom.deleteConfirmAlert.hidden = false;
+  }
+
+  function clearDeleteAlert() {
+    if (!dom.deleteConfirmAlert || !dom.deleteConfirmAlertText) return;
+    dom.deleteConfirmAlert.hidden = true;
+    dom.deleteConfirmAlertText.textContent = "";
+  }
+
+  function openDeleteConfirmModal(target) {
+    if (!target || !dom.deleteConfirmModal) return;
+    state.pendingDelete = target;
+    clearDeleteAlert();
+
+    var isCategory = target.kind === "category";
+    var isBlobSound = !isCategory && target.sound && String(target.sound.path || "").indexOf("blob:") === 0;
+
+    if (isCategory) {
+      var catName = String(target.category || "");
+      var catLower = catName.toLowerCase();
+      var count = state.sounds.filter(function (s) {
+        return String(s.category || "").toLowerCase() === catLower;
+      }).length;
+      if (dom.deleteConfirmTitle) {
+        dom.deleteConfirmTitle.textContent = "Hapus Kategori";
+      }
+      if (dom.deleteConfirmDesc) {
+        dom.deleteConfirmDesc.textContent = count > 0
+          ? "Yakin ingin menghapus kategori \"" + catName + "\" beserta " + count + " sound di dalamnya?"
+          : "Yakin ingin menghapus kategori \"" + catName + "\"?";
+      }
+      if (dom.deleteConfirmBtn) {
+        dom.deleteConfirmBtn.textContent = "Hapus Kategori";
+      }
+    } else if (target.sound) {
+      if (dom.deleteConfirmTitle) {
+        dom.deleteConfirmTitle.textContent = "Hapus Sound";
+      }
+      if (dom.deleteConfirmDesc) {
+        dom.deleteConfirmDesc.textContent = "Yakin ingin menghapus sound \"" + target.sound.name + "\" (" + target.sound.category + ")?";
+      }
+      if (dom.deleteConfirmBtn) {
+        dom.deleteConfirmBtn.textContent = "Hapus Sound";
+      }
+    }
+
+    if (dom.deleteOfflineNote) {
+      dom.deleteOfflineNote.hidden = isBlobSound || Boolean(state.helperOnline);
+    }
+
+    if (dom.deleteConfirmBtn) dom.deleteConfirmBtn.disabled = false;
+    if (dom.deleteCancelBtn) dom.deleteCancelBtn.disabled = false;
+
+    dom.deleteConfirmModal.hidden = false;
+    if (dom.deleteCancelBtn && typeof dom.deleteCancelBtn.focus === "function") {
+      dom.deleteCancelBtn.focus();
+    }
+  }
+
+  function closeDeleteConfirmModal() {
+    if (!dom.deleteConfirmModal) return;
+    if (state.isDeleting) return;
+    dom.deleteConfirmModal.hidden = true;
+    state.pendingDelete = null;
+    clearDeleteAlert();
+  }
+
+  function applyLocalDelete(target) {
+    if (!target) return;
+
+    if (target.kind === "sound" && target.sound) {
+      var sid = target.sound.id;
+      fadeStopPad(sid);
+      state.sounds = state.sounds.filter(function (s) {
+        return s.id !== sid;
+      });
+    } else if (target.kind === "category") {
+      var catLower = String(target.category || "").trim().toLowerCase();
+      state.sounds.forEach(function (s) {
+        if (String(s.category || "").trim().toLowerCase() === catLower) {
+          fadeStopPad(s.id);
+        }
+      });
+      state.sounds = state.sounds.filter(function (s) {
+        return String(s.category || "").trim().toLowerCase() !== catLower;
+      });
+      state.configuredCategories = (state.configuredCategories || []).filter(function (cat) {
+        return String(cat || "").trim().toLowerCase() !== catLower;
+      });
+      if (String(state.selectedCategory || "").trim().toLowerCase() === catLower) {
+        state.selectedCategory = "all";
+      }
+    }
+
+    rebuildQueues();
+    updateTypeCounts();
+    renderCategoryChips();
+    renderGrid();
+    syncGlobalStatusUI();
+    syncQueuePanelUI();
+    syncUrlImportBarUI();
+  }
+
+  function executeConfirmedDelete() {
+    var target = state.pendingDelete;
+    if (!target || state.isDeleting) return;
+
+    var isCategory = target.kind === "category";
+    var isBlobSound = !isCategory && target.sound && String(target.sound.path || "").indexOf("blob:") === 0;
+
+    if (isBlobSound) {
+      applyLocalDelete(target);
+      closeDeleteConfirmModal();
+      showToast("success", "Sound \"" + target.sound.name + "\" dihapus dari sesi ini.");
+      return;
+    }
+
+    state.isDeleting = true;
+    clearDeleteAlert();
+    if (dom.deleteConfirmBtn) {
+      dom.deleteConfirmBtn.disabled = true;
+      dom.deleteConfirmBtn.textContent = "Menghapus...";
+    }
+    if (dom.deleteCancelBtn) dom.deleteCancelBtn.disabled = true;
+
+    var didPersist = false;
+    checkHelperHealth().then(function (alive) {
+      if (!alive) {
+        didPersist = false;
+        return null;
+      }
+      didPersist = true;
+      var endpoint = isCategory ? "/api/delete-category" : "/api/delete-sound";
+      var bodyPayload = isCategory
+        ? { category: target.category }
+        : { path: target.sound.path };
+
+      return window.fetch(LOCAL_HELPER_ORIGIN + endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyPayload)
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (payload) {
+          if (!res.ok || !payload.ok) {
+            throw new Error(payload.error || "Gagal menghapus dari disk (HTTP " + res.status + ").");
+          }
+          return payload;
+        });
+      });
+    }).then(function () {
+      applyLocalDelete(target);
+      state.isDeleting = false;
+      closeDeleteConfirmModal();
+      var itemLabel = isCategory
+        ? "Kategori \"" + target.category + "\""
+        : "Sound \"" + target.sound.name + "\"";
+      if (didPersist) {
+        showToast("success", itemLabel + " berhasil dihapus permanen.");
+      } else {
+        showToast("warning", itemLabel + " dihapus untuk sesi ini. Jalankan Start Downloader.bat untuk hapus permanen.");
+      }
+    }).catch(function (err) {
+      state.isDeleting = false;
+      if (dom.deleteConfirmBtn) {
+        dom.deleteConfirmBtn.disabled = false;
+        dom.deleteConfirmBtn.textContent = isCategory ? "Hapus Kategori" : "Hapus Sound";
+      }
+      if (dom.deleteCancelBtn) dom.deleteCancelBtn.disabled = false;
+      showDeleteAlert(err && err.message ? err.message : "Gagal menghapus item.");
+    });
+  }
+
+  function showCreateCategoryAlert(message) {
+    if (!dom.createCategoryAlert || !dom.createCategoryAlertText) return;
+    dom.createCategoryAlertText.textContent = message;
+    dom.createCategoryAlert.hidden = false;
+  }
+
+  function clearCreateCategoryAlert() {
+    if (!dom.createCategoryAlert || !dom.createCategoryAlertText) return;
+    dom.createCategoryAlert.hidden = true;
+    dom.createCategoryAlertText.textContent = "";
+  }
+
+  function openCreateCategoryModal() {
+    if (!dom.createCategoryModal) return;
+    clearCreateCategoryAlert();
+    if (dom.newCategoryInput) dom.newCategoryInput.value = "";
+    if (dom.createCatOfflineNote) {
+      dom.createCatOfflineNote.hidden = Boolean(state.helperOnline);
+    }
+    if (dom.createCategorySave) {
+      dom.createCategorySave.disabled = false;
+      dom.createCategorySave.textContent = "Buat Kategori";
+    }
+    if (dom.createCategoryCancel) dom.createCategoryCancel.disabled = false;
+    dom.createCategoryModal.hidden = false;
+    if (dom.newCategoryInput && typeof dom.newCategoryInput.focus === "function") {
+      dom.newCategoryInput.focus();
+    }
+  }
+
+  function closeCreateCategoryModal() {
+    if (!dom.createCategoryModal || state.isCreatingCategory) return;
+    dom.createCategoryModal.hidden = true;
+    clearCreateCategoryAlert();
+  }
+
+  function finishCategoryCreate(cleanName, persisted) {
+    var lower = cleanName.toLowerCase();
+    var already = (state.configuredCategories || []).some(function (c) {
+      return String(c || "").toLowerCase() === lower;
+    });
+    if (!already) {
+      state.configuredCategories.push(cleanName);
+    }
+    state.selectedCategory = cleanName;
+    rebuildQueues();
+    renderCategoryChips();
+    renderGrid();
+    syncQueuePanelUI();
+    syncUrlImportBarUI();
+
+    state.isCreatingCategory = false;
+    closeCreateCategoryModal();
+    if (persisted) {
+      showToast("success", "Kategori \"" + cleanName + "\" berhasil dibuat.");
+    } else {
+      showToast("warning", "Kategori \"" + cleanName + "\" dibuat untuk sesi ini. Jalankan Start Downloader.bat untuk menyimpan permanen.");
+    }
+  }
+
+  function handleCreateCategorySubmit(ev) {
+    ev.preventDefault();
+    if (state.isCreatingCategory) return;
+
+    var raw = dom.newCategoryInput ? dom.newCategoryInput.value.replace(/\s+/g, " ").trim().slice(0, 40) : "";
+    var lower = raw.toLowerCase();
+    if (!raw || lower === "semua" || lower === "all" || /[<>:"/\\|?*\x00-\x1F]/.test(raw)) {
+      showCreateCategoryAlert("Nama kategori tidak valid atau masih kosong.");
+      if (dom.newCategoryInput && typeof dom.newCategoryInput.focus === "function") dom.newCategoryInput.focus();
+      return;
+    }
+
+    var dupConfigured = (state.configuredCategories || []).some(function (c) {
+      return String(c || "").trim().toLowerCase() === lower;
+    });
+    var dupSound = state.sounds.some(function (s) {
+      return String(s.category || "").trim().toLowerCase() === lower;
+    });
+    if (dupConfigured || dupSound) {
+      showCreateCategoryAlert("Kategori \"" + raw + "\" sudah ada.");
+      if (dom.newCategoryInput && typeof dom.newCategoryInput.focus === "function") dom.newCategoryInput.focus();
+      return;
+    }
+
+    clearCreateCategoryAlert();
+    state.isCreatingCategory = true;
+    if (dom.createCategorySave) {
+      dom.createCategorySave.disabled = true;
+      dom.createCategorySave.textContent = "Menyimpan...";
+    }
+    if (dom.createCategoryCancel) dom.createCategoryCancel.disabled = true;
+
+    var didPersist = false;
+    var resolvedName = formatCategoryLabel(raw);
+    var catType = state.selectedType === "efek" ? "efek" : "sound";
+
+    checkHelperHealth().then(function (alive) {
+      if (!alive) {
+        didPersist = false;
+        return null;
+      }
+      didPersist = true;
+      return window.fetch(LOCAL_HELPER_ORIGIN + "/api/create-category", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category: resolvedName, type: catType })
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (payload) {
+          if (!res.ok || !payload.ok) {
+            throw new Error(payload.error || "Gagal membuat kategori (HTTP " + res.status + ").");
+          }
+          if (payload.category) resolvedName = payload.category;
+          return payload;
+        });
+      });
+    }).then(function () {
+      finishCategoryCreate(resolvedName, didPersist);
+    }).catch(function (err) {
+      state.isCreatingCategory = false;
+      if (dom.createCategorySave) {
+        dom.createCategorySave.disabled = false;
+        dom.createCategorySave.textContent = "Buat Kategori";
+      }
+      if (dom.createCategoryCancel) dom.createCategoryCancel.disabled = false;
+      showCreateCategoryAlert(err && err.message ? err.message : "Gagal membuat kategori baru.");
+    });
+  }
+
   function handleUrlDownloadSubmit(ev) {
     ev.preventDefault();
     if (state.isDownloading) return;
@@ -2449,6 +2812,22 @@
   }
 
   function handleKeyDown(ev) {
+    if (dom.createCategoryModal && !dom.createCategoryModal.hidden) {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeCreateCategoryModal();
+      }
+      return;
+    }
+
+    if (dom.deleteConfirmModal && !dom.deleteConfirmModal.hidden) {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeDeleteConfirmModal();
+      }
+      return;
+    }
+
     if (dom.apiKeyModal && !dom.apiKeyModal.hidden) {
       if (ev.key === "Escape") {
         ev.preventDefault();
@@ -2713,6 +3092,64 @@
       dom.apiKeyModal.addEventListener("click", function (ev) {
         if (ev && ev.target === dom.apiKeyModal) {
           closeApiKeyModal(true);
+        }
+      });
+    }
+
+    if (dom.deleteCategoryBtn) {
+      dom.deleteCategoryBtn.addEventListener("click", function () {
+        if (state.selectedCategory && state.selectedCategory !== "all") {
+          openDeleteConfirmModal({ kind: "category", category: state.selectedCategory });
+        }
+      });
+    }
+
+    if (dom.deleteModalClose) {
+      dom.deleteModalClose.addEventListener("click", closeDeleteConfirmModal);
+    }
+
+    if (dom.deleteCancelBtn) {
+      dom.deleteCancelBtn.addEventListener("click", closeDeleteConfirmModal);
+    }
+
+    if (dom.deleteConfirmBtn) {
+      dom.deleteConfirmBtn.addEventListener("click", executeConfirmedDelete);
+    }
+
+    if (dom.deleteConfirmModal) {
+      dom.deleteConfirmModal.addEventListener("click", function (ev) {
+        if (ev && ev.target === dom.deleteConfirmModal) {
+          closeDeleteConfirmModal();
+        }
+      });
+    }
+
+    if (dom.addCategoryBtn) {
+      dom.addCategoryBtn.addEventListener("click", openCreateCategoryModal);
+    }
+
+    if (dom.createCategoryForm) {
+      dom.createCategoryForm.addEventListener("submit", handleCreateCategorySubmit);
+    }
+
+    if (dom.newCategoryInput) {
+      dom.newCategoryInput.addEventListener("input", function () {
+        clearCreateCategoryAlert();
+      });
+    }
+
+    if (dom.createCategoryClose) {
+      dom.createCategoryClose.addEventListener("click", closeCreateCategoryModal);
+    }
+
+    if (dom.createCategoryCancel) {
+      dom.createCategoryCancel.addEventListener("click", closeCreateCategoryModal);
+    }
+
+    if (dom.createCategoryModal) {
+      dom.createCategoryModal.addEventListener("click", function (ev) {
+        if (ev && ev.target === dom.createCategoryModal) {
+          closeCreateCategoryModal();
         }
       });
     }

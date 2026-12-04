@@ -12,7 +12,7 @@ const path = require("path");
 const vm = require("vm");
 
 const HOST = "127.0.0.1";
-const PORT = Number(process.env.PORT) || 3456;
+const PORT = Number(process.env.PORT) || 2255;
 const API_BASE = "https://api.ryhar.my.id";
 const ENV_API_KEY = String(process.env.RYHAR_API_KEY || "").trim();
 const ROOT_DIR = __dirname;
@@ -402,6 +402,216 @@ async function handleApiDownload(req, res) {
   }
 }
 
+function resolveSafeSoundPath(relPath) {
+  const normalized = String(relPath || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
+  if (!normalized || normalized.startsWith("blob:")) {
+    return null;
+  }
+  const resolved = path.resolve(ROOT_DIR, normalized);
+  const soundsPrefix = SOUNDS_DIR.endsWith(path.sep) ? SOUNDS_DIR : SOUNDS_DIR + path.sep;
+  if (!resolved.startsWith(soundsPrefix)) {
+    return null;
+  }
+  return resolved;
+}
+
+function removeEmptyDirSafe(dirPath, minDepthUnderSounds) {
+  const soundsPrefix = SOUNDS_DIR.endsWith(path.sep) ? SOUNDS_DIR : SOUNDS_DIR + path.sep;
+  if (!dirPath || !dirPath.startsWith(soundsPrefix)) return false;
+  const rel = path.relative(SOUNDS_DIR, dirPath);
+  const segments = rel.split(path.sep).filter(Boolean);
+  if (segments.length < minDepthUnderSounds) return false;
+  try {
+    if (fs.existsSync(dirPath) && fs.statSync(dirPath).isDirectory() && fs.readdirSync(dirPath).length === 0) {
+      fs.rmdirSync(dirPath);
+      return true;
+    }
+  } catch {
+    // Ignore non-empty / permission errors on folder cleanup
+  }
+  return false;
+}
+
+async function handleApiDeleteSound(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    return sendJson(res, 400, { ok: false, error: err.message });
+  }
+
+  const rawPath = String(body.path || "").trim();
+  const safeFilePath = resolveSafeSoundPath(rawPath);
+  if (!safeFilePath) {
+    return sendJson(res, 400, {
+      ok: false,
+      error: "Path audio tidak valid atau berada di luar folder sounds/.",
+    });
+  }
+
+  try {
+    const config = loadSoundsConfig();
+    const targetNorm = rawPath.replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
+    const beforeCount = config.sounds.length;
+    config.sounds = config.sounds.filter((item) => {
+      const itemNorm = String(item.path || "").trim().replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
+      return itemNorm !== targetNorm;
+    });
+    const removedCount = beforeCount - config.sounds.length;
+
+    saveSoundsConfigAtomic(config);
+
+    if (fs.existsSync(safeFilePath) && fs.statSync(safeFilePath).isFile()) {
+      fs.unlinkSync(safeFilePath);
+    }
+    removeEmptyDirSafe(path.dirname(safeFilePath), 3);
+
+    return sendJson(res, 200, {
+      ok: true,
+      deletedPath: rawPath,
+      removedCount,
+    });
+  } catch (err) {
+    return sendJson(res, 500, {
+      ok: false,
+      error: err.message || "Gagal menghapus sound.",
+    });
+  }
+}
+
+async function handleApiDeleteCategory(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    return sendJson(res, 400, { ok: false, error: err.message });
+  }
+
+  const rawCategory = String(body.category || "").trim();
+  const targetLower = rawCategory.toLowerCase();
+  if (!rawCategory || targetLower === "semua" || targetLower === "all") {
+    return sendJson(res, 400, {
+      ok: false,
+      error: "Pilih kategori spesifik yang ingin dihapus.",
+    });
+  }
+
+  try {
+    const config = loadSoundsConfig();
+    const removedEntries = [];
+    config.sounds = config.sounds.filter((item) => {
+      const catLower = String(item.category || "").trim().toLowerCase();
+      if (catLower === targetLower) {
+        removedEntries.push(item);
+        return false;
+      }
+      return true;
+    });
+
+    if (Array.isArray(config.categories)) {
+      config.categories = config.categories.filter(
+        (cat) => String(cat || "").trim().toLowerCase() !== targetLower
+      );
+    }
+
+    saveSoundsConfigAtomic(config);
+
+    const catDirsToCheck = new Set();
+    const catSlug = toSlug(rawCategory, "");
+    if (catSlug) {
+      catDirsToCheck.add(path.join(SOUNDS_DIR, "sound", catSlug));
+      catDirsToCheck.add(path.join(SOUNDS_DIR, "efek", catSlug));
+    }
+
+    for (const entry of removedEntries) {
+      const safeFilePath = resolveSafeSoundPath(entry.path);
+      if (safeFilePath && fs.existsSync(safeFilePath) && fs.statSync(safeFilePath).isFile()) {
+        fs.unlinkSync(safeFilePath);
+      }
+      if (safeFilePath) {
+        const soundDir = path.dirname(safeFilePath);
+        removeEmptyDirSafe(soundDir, 3);
+        catDirsToCheck.add(path.dirname(soundDir));
+      }
+    }
+
+    for (const catDir of catDirsToCheck) {
+      removeEmptyDirSafe(catDir, 2);
+    }
+
+    return sendJson(res, 200, {
+      ok: true,
+      category: rawCategory,
+      removedSounds: removedEntries.length,
+    });
+  } catch (err) {
+    return sendJson(res, 500, {
+      ok: false,
+      error: err.message || "Gagal menghapus kategori.",
+    });
+  }
+}
+
+async function handleApiCreateCategory(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    return sendJson(res, 400, { ok: false, error: err.message });
+  }
+
+  const rawName = String(body.category || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const lower = rawName.toLowerCase();
+  if (!rawName || lower === "semua" || lower === "all" || /[<>:"/\\|?*\x00-\x1F]/.test(rawName)) {
+    return sendJson(res, 400, {
+      ok: false,
+      error: "Nama kategori tidak valid.",
+    });
+  }
+
+  const soundType = body.type === "efek" ? "efek" : "sound";
+
+  try {
+    const config = loadSoundsConfig();
+    if (!Array.isArray(config.categories)) {
+      config.categories = [];
+    }
+
+    const existsInCategories = config.categories.some(
+      (c) => String(c || "").trim().toLowerCase() === lower
+    );
+    const existsInSounds = config.sounds.some(
+      (s) => String(s.category || "").trim().toLowerCase() === lower
+    );
+
+    if (existsInCategories || existsInSounds) {
+      return sendJson(res, 409, {
+        ok: false,
+        error: `Kategori "${rawName}" sudah ada.`,
+      });
+    }
+
+    config.categories.push(rawName);
+    saveSoundsConfigAtomic(config);
+
+    const catSlug = toSlug(rawName, "kategori");
+    const categoryDir = path.join(SOUNDS_DIR, soundType, catSlug);
+    fs.mkdirSync(categoryDir, { recursive: true });
+    const relativeFolder = ["sounds", soundType, catSlug].join("/");
+
+    return sendJson(res, 200, {
+      ok: true,
+      category: rawName,
+      folder: relativeFolder,
+    });
+  } catch (err) {
+    return sendJson(res, 500, {
+      ok: false,
+      error: err.message || "Gagal membuat kategori baru.",
+    });
+  }
+}
+
 function serveStaticFile(req, res, pathname) {
   let decodedPath;
   try {
@@ -493,6 +703,18 @@ const server = http.createServer((req, res) => {
 
   if (req.method === "POST" && reqUrl.pathname === "/api/download") {
     return handleApiDownload(req, res);
+  }
+
+  if (req.method === "POST" && reqUrl.pathname === "/api/delete-sound") {
+    return handleApiDeleteSound(req, res);
+  }
+
+  if (req.method === "POST" && reqUrl.pathname === "/api/delete-category") {
+    return handleApiDeleteCategory(req, res);
+  }
+
+  if (req.method === "POST" && reqUrl.pathname === "/api/create-category") {
+    return handleApiCreateCategory(req, res);
   }
 
   if (req.method === "GET" || req.method === "HEAD") {

@@ -177,6 +177,25 @@
       <div class="category-bar">
         <span class="category-bar-label">Kategori:</span>
         <div id="category-rail" class="category-rail" role="group" aria-label="Filter Kategori"></div>
+        <div class="category-bar-actions">
+          <button type="button" id="add-category-btn" class="cat-add-btn" title="Buat kategori baru">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span>Kategori Baru</span>
+          </button>
+          <button type="button" id="delete-category-btn" class="cat-delete-btn" hidden title="Hapus kategori aktif beserta isinya">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              <path d="M10 11v6" />
+              <path d="M14 11v6" />
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+            </svg>
+            <span id="delete-category-label">Hapus Kategori</span>
+          </button>
+        </div>
       </div>
     </section>
 
@@ -268,7 +287,7 @@
               </svg>
               <span id="api-key-pill-text">API Key belum diatur</span>
             </button>
-            <span id="helper-status-pill" class="helper-status-pill is-checking" title="Status helper lokal (127.0.0.1:3456)">
+            <span id="helper-status-pill" class="helper-status-pill is-checking" title="Status helper lokal (127.0.0.1:2255)">
               <span class="helper-status-dot" aria-hidden="true"></span>
               <span id="helper-status-text">Memeriksa helper...</span>
             </span>
@@ -462,6 +481,114 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Create Category Modal -->
+  <div id="create-category-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="create-category-title" aria-describedby="create-category-desc" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <div class="modal-icon-box" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+              <line x1="12" y1="11" x2="12" y2="17" />
+              <line x1="9" y1="14" x2="15" y2="14" />
+            </svg>
+          </div>
+          <h2 id="create-category-title" class="modal-title">Buat Kategori Baru</h2>
+        </div>
+        <button type="button" id="create-category-close" class="modal-close-btn" aria-label="Tutup dialog buat kategori">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <p id="create-category-desc" class="modal-desc">
+        Masukkan nama kategori baru untuk mengelompokkan sound atau mengunduh audio dari YouTube &amp; TikTok langsung ke kategori tersebut.
+      </p>
+
+      <form id="create-category-form" class="modal-form" novalidate>
+        <label for="new-category-input" class="modal-label">Nama Kategori</label>
+        <input
+          type="text"
+          id="new-category-input"
+          class="url-input"
+          placeholder="Contoh: Doorprize, Intro MC, Closing..."
+          maxlength="40"
+          autocomplete="off"
+        />
+
+        <div id="create-cat-offline-note" class="modal-offline-note" hidden>
+          Helper lokal sedang offline. Kategori akan dibuat untuk sesi browser ini saja. Jalankan <code>Start Downloader.bat</code> untuk menyimpan permanen ke folder &amp; konfigurasi.
+        </div>
+
+        <div id="create-category-alert" class="inline-alert" role="alert" hidden>
+          <svg class="inline-alert-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+          <span id="create-category-alert-text" class="inline-alert-text"></span>
+        </div>
+
+        <div class="modal-actions">
+          <div class="modal-actions-right">
+            <button type="button" id="create-category-cancel" class="queue-btn">Batal</button>
+            <button type="submit" id="create-category-save" class="url-submit-btn">Buat Kategori</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="delete-confirm-modal" class="modal-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="delete-confirm-title" aria-describedby="delete-confirm-desc" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <div class="modal-icon-box is-danger" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              <path d="M10 11v6" />
+              <path d="M14 11v6" />
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+            </svg>
+          </div>
+          <h2 id="delete-confirm-title" class="modal-title">Konfirmasi Hapus</h2>
+        </div>
+        <button type="button" id="delete-modal-close" class="modal-close-btn" aria-label="Tutup dialog hapus">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <p id="delete-confirm-desc" class="modal-desc"></p>
+
+      <div id="delete-offline-note" class="modal-offline-note" hidden>
+        Helper lokal sedang offline. Jika dilanjutkan sekarang, item hanya dihapus dari sesi browser ini. Jalankan <code>Start Downloader.bat</code> untuk menghapus file &amp; daftar konfigurasi secara permanen.
+      </div>
+
+      <div id="delete-confirm-alert" class="inline-alert" role="alert" hidden>
+        <svg class="inline-alert-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+        <span id="delete-confirm-alert-text" class="inline-alert-text"></span>
+      </div>
+
+      <div class="modal-actions">
+        <div class="modal-actions-right">
+          <button type="button" id="delete-cancel-btn" class="queue-btn">Batal</button>
+          <button type="button" id="delete-confirm-btn" class="btn-danger-solid">Hapus</button>
+        </div>
+      </div>
     </div>
   </div>
 
