@@ -2,12 +2,12 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Soundboard Operator — Mode Lokal Offline</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="app-shell">
+  <div id="app-shell" class="app-shell">
     <!-- Console Header & Recessed OLED Telemetry -->
     <header class="console-header">
       <div class="header-top-row">
@@ -31,6 +31,28 @@
             <p class="brand-subtitle">Deck audio offline dengan transisi fade in / fade out</p>
           </div>
         </div>
+
+        <button
+          type="button"
+          id="mobile-tools-toggle"
+          class="mobile-tools-toggle"
+          aria-expanded="false"
+          aria-controls="mobile-toolbar-section"
+          title="Buka atau tutup filter, pencarian, dan kontrol"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="21" x2="4" y2="14"></line>
+            <line x1="4" y1="10" x2="4" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12" y2="3"></line>
+            <line x1="20" y1="21" x2="20" y2="16"></line>
+            <line x1="20" y1="12" x2="20" y2="3"></line>
+          </svg>
+          <span id="mobile-tools-toggle-label">Menu</span>
+          <svg class="mobile-tools-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
 
         <div class="header-actions">
           <input
@@ -70,6 +92,17 @@
           </button>
         </div>
       </div>
+
+      <!-- Compact Mobile Filter Summary (Visible when Menu collapsed on phone) -->
+      <button type="button" id="mobile-filter-summary" class="mobile-filter-summary" title="Ketuk untuk membuka filter, kategori, & tambah URL">
+        <span class="mobile-filter-summary-left">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+          </svg>
+          <span id="mobile-filter-summary-text" class="mobile-filter-summary-text">Semua Jenis · Semua</span>
+        </span>
+        <span class="mobile-filter-summary-action">Ubah</span>
+      </button>
 
       <!-- Recessed OLED Telemetry Strip -->
       <div id="oled-display" class="oled-strip" data-state="ready" aria-live="polite">
@@ -116,7 +149,7 @@
     </section>
 
     <!-- Filter & Search Toolbar -->
-    <section class="toolbar" aria-label="Filter dan Pencarian Sound">
+    <section id="mobile-toolbar-section" class="toolbar" aria-label="Filter dan Pencarian Sound">
       <div class="toolbar-top">
         <div class="toolbar-primary">
           <div class="segmented-group" role="group" aria-label="Filter Jenis Soundboard">
@@ -175,27 +208,51 @@
       </div>
 
       <div class="category-bar">
-        <span class="category-bar-label">Kategori:</span>
-        <div id="category-rail" class="category-rail" role="group" aria-label="Filter Kategori"></div>
-        <div class="category-bar-actions">
-          <button type="button" id="add-category-btn" class="cat-add-btn" title="Buat kategori baru">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            <span>Kategori Baru</span>
-          </button>
-          <button type="button" id="delete-category-btn" class="cat-delete-btn" hidden title="Hapus kategori aktif beserta isinya">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="3 6 5 6 21 6" />
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-              <path d="M10 11v6" />
-              <path d="M14 11v6" />
-              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-            </svg>
-            <span id="delete-category-label">Hapus Kategori</span>
-          </button>
+        <div class="category-bar-head">
+          <span class="category-bar-label">Kategori:</span>
+          <div class="category-bar-actions">
+            <button type="button" id="add-category-btn" class="cat-add-btn" title="Buat kategori baru">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              <span>Kategori Baru</span>
+            </button>
+            <button type="button" id="delete-category-btn" class="cat-delete-btn" hidden title="Hapus kategori aktif beserta isinya">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                <path d="M10 11v6" />
+                <path d="M14 11v6" />
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+              </svg>
+              <span id="delete-category-label">Hapus Kategori</span>
+            </button>
+          </div>
         </div>
+        <div id="category-mobile-field" class="hw-select hw-select-mobile-cat">
+          <select id="category-mobile-select" class="hw-select-native" tabindex="-1" aria-hidden="true"></select>
+          <button
+            type="button"
+            id="category-mobile-trigger"
+            class="hw-select-trigger"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-controls="category-mobile-menu"
+            aria-label="Pilih kategori filter"
+          >
+            <svg class="hw-select-leading" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+            </svg>
+            <span id="category-mobile-value" class="hw-select-value">Semua</span>
+            <span id="category-mobile-count" class="hw-select-count">0</span>
+            <svg class="hw-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+          <div id="category-mobile-menu" class="hw-select-menu" role="listbox" aria-label="Daftar kategori filter" hidden></div>
+        </div>
+        <div id="category-rail" class="category-rail" role="group" aria-label="Filter Kategori"></div>
       </div>
     </section>
 
@@ -280,6 +337,15 @@
             <span class="url-import-title">Tambah dari URL</span>
             <span id="url-target-label" class="url-target-label">Ke kategori: Award</span>
           </div>
+          <button type="button" id="url-import-toggle" class="url-import-toggle" aria-expanded="false" aria-controls="url-import-body">
+            <span id="url-import-toggle-label">Buka</span>
+            <svg class="url-import-toggle-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+        </div>
+
+        <div id="url-import-body" class="url-import-body">
           <div class="url-import-status-group">
             <button type="button" id="api-key-open-btn" class="api-key-pill is-missing" title="Atur API Key Ryhar (disimpan di browser)">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -287,101 +353,102 @@
               </svg>
               <span id="api-key-pill-text">API Key belum diatur</span>
             </button>
-            <span id="helper-status-pill" class="helper-status-pill is-checking" title="Status helper lokal (127.0.0.1:2255)">
+            <span id="helper-status-pill" class="helper-status-pill is-checking" title="Status server helper / downloader">
               <span class="helper-status-dot" aria-hidden="true"></span>
               <span id="helper-status-text">Memeriksa helper...</span>
             </span>
           </div>
-        </div>
+          <form id="url-import-form" class="url-import-form" novalidate>
+            <div class="url-field-grow">
+              <input
+                type="url"
+                id="url-input"
+                class="url-input"
+                placeholder="Tempel link YouTube atau TikTok..."
+                autocomplete="off"
+                aria-label="URL YouTube atau TikTok"
+              />
+            </div>
 
-        <form id="url-import-form" class="url-import-form" novalidate>
-          <div class="url-field-grow">
             <input
-              type="url"
-              id="url-input"
-              class="url-input"
-              placeholder="Tempel link YouTube atau TikTok..."
+              type="text"
+              id="url-name-input"
+              class="url-input url-name-input"
+              placeholder="Nama sound (opsional)"
+              maxlength="64"
               autocomplete="off"
-              aria-label="URL YouTube atau TikTok"
+              aria-label="Nama sound opsional"
             />
-          </div>
 
-          <input
-            type="text"
-            id="url-name-input"
-            class="url-input url-name-input"
-            placeholder="Nama sound (opsional)"
-            maxlength="64"
-            autocomplete="off"
-            aria-label="Nama sound opsional"
-          />
+            <div class="url-select-pair">
+              <div id="url-category-field" class="hw-select hw-select-category" hidden>
+                <select id="url-category-select" class="hw-select-native" tabindex="-1" aria-hidden="true"></select>
+                <button
+                  type="button"
+                  id="url-category-trigger"
+                  class="hw-select-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="url-category-menu"
+                  aria-label="Pilih kategori tujuan"
+                >
+                  <svg class="hw-select-leading" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                  </svg>
+                  <span id="url-category-value" class="hw-select-value">Vibes Song</span>
+                  <svg class="hw-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <div id="url-category-menu" class="hw-select-menu" role="listbox" aria-label="Daftar kategori" hidden></div>
+              </div>
 
-          <div id="url-category-field" class="hw-select hw-select-category" hidden>
-            <select id="url-category-select" class="hw-select-native" tabindex="-1" aria-hidden="true"></select>
-            <button
-              type="button"
-              id="url-category-trigger"
-              class="hw-select-trigger"
-              aria-haspopup="listbox"
-              aria-expanded="false"
-              aria-controls="url-category-menu"
-              aria-label="Pilih kategori tujuan"
-            >
-              <svg class="hw-select-leading" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+              <div id="url-type-field" class="hw-select hw-select-type">
+                <select id="url-type-select" class="hw-select-native" tabindex="-1" aria-hidden="true">
+                  <option value="sound">Sound</option>
+                  <option value="efek">Efek</option>
+                </select>
+                <button
+                  type="button"
+                  id="url-type-trigger"
+                  class="hw-select-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="url-type-menu"
+                  aria-label="Pilih jenis audio"
+                >
+                  <svg class="hw-select-leading" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 18V5l12-2v13" />
+                    <circle cx="6" cy="18" r="3" />
+                    <circle cx="18" cy="16" r="3" />
+                  </svg>
+                  <span id="url-type-value" class="hw-select-value">Sound</span>
+                  <svg class="hw-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <div id="url-type-menu" class="hw-select-menu" role="listbox" aria-label="Jenis audio" hidden></div>
+              </div>
+            </div>
+
+            <button type="submit" id="url-submit-btn" class="url-submit-btn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
-              <span id="url-category-value" class="hw-select-value">Vibes Song</span>
-              <svg class="hw-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
+              <span id="url-submit-label">Unduh &amp; Masuk Kategori</span>
             </button>
-            <div id="url-category-menu" class="hw-select-menu" role="listbox" aria-label="Daftar kategori" hidden></div>
-          </div>
+          </form>
 
-          <div id="url-type-field" class="hw-select hw-select-type">
-            <select id="url-type-select" class="hw-select-native" tabindex="-1" aria-hidden="true">
-              <option value="sound">Sound</option>
-              <option value="efek">Efek</option>
-            </select>
-            <button
-              type="button"
-              id="url-type-trigger"
-              class="hw-select-trigger"
-              aria-haspopup="listbox"
-              aria-expanded="false"
-              aria-controls="url-type-menu"
-              aria-label="Pilih jenis audio"
-            >
-              <svg class="hw-select-leading" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M9 18V5l12-2v13" />
-                <circle cx="6" cy="18" r="3" />
-                <circle cx="18" cy="16" r="3" />
-              </svg>
-              <span id="url-type-value" class="hw-select-value">Sound</span>
-              <svg class="hw-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </button>
-            <div id="url-type-menu" class="hw-select-menu" role="listbox" aria-label="Jenis audio" hidden></div>
-          </div>
-
-          <button type="submit" id="url-submit-btn" class="url-submit-btn">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
+          <div id="url-inline-alert" class="inline-alert" role="alert" hidden>
+            <svg class="inline-alert-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
             </svg>
-            <span id="url-submit-label">Unduh &amp; Masuk Kategori</span>
-          </button>
-        </form>
-
-        <div id="url-inline-alert" class="inline-alert" role="alert" hidden>
-          <svg class="inline-alert-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="8" x2="12" y2="12" />
-            <line x1="12" y1="16" x2="12.01" y2="16" />
-          </svg>
-          <span id="url-inline-alert-text" class="inline-alert-text"></span>
+            <span id="url-inline-alert-text" class="inline-alert-text"></span>
+          </div>
         </div>
       </section>
 

@@ -11,8 +11,8 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const HOST = "127.0.0.1";
-const PORT = Number(process.env.PORT) || 2255;
+const HOST = process.env.HOST || "0.0.0.0";
+const PORT = Number(process.env.PORT || process.env.SERVER_PORT) || 2255;
 const API_BASE = "https://api.ryhar.my.id";
 const ENV_API_KEY = String(process.env.RYHAR_API_KEY || "").trim();
 const ROOT_DIR = __dirname;
@@ -670,11 +670,15 @@ function serveStaticFile(req, res, pathname) {
       return;
     }
 
-    res.writeHead(200, {
+    const headers = {
       "Content-Length": totalSize,
       "Content-Type": mimeType,
       "Accept-Ranges": "bytes",
-    });
+    };
+    if (ext === ".html" || ext === ".js" || ext === ".css") {
+      headers["Cache-Control"] = "no-cache";
+    }
+    res.writeHead(200, headers);
     if (req.method === "HEAD") {
       res.end();
       return;
@@ -684,7 +688,7 @@ function serveStaticFile(req, res, pathname) {
 }
 
 const server = http.createServer((req, res) => {
-  const reqUrl = new URL(req.url || "/", `http://${HOST}:${PORT}`);
+  const reqUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
 
   if (req.method === "OPTIONS") {
     setCorsHeaders(res);
@@ -725,6 +729,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Soundboard Downloader aktif di http://${HOST}:${PORT}`);
+  console.log(`Soundboard Downloader aktif di http://${HOST}:${PORT} (akses lokal: http://127.0.0.1:${PORT})`);
   console.log("API key Ryhar diterima dari browser (localStorage) atau env RYHAR_API_KEY.");
 });

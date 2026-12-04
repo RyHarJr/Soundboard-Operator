@@ -2,7 +2,9 @@
   "use strict";
 
   var ALL_QUEUE_KEY = "__all__";
-  var LOCAL_HELPER_ORIGIN = "http://127.0.0.1:2255";
+  var LOCAL_HELPER_ORIGIN = (window.location && /^https?:$/i.test(window.location.protocol))
+    ? window.location.origin
+    : "http://127.0.0.1:2255";
   var STORAGE_API_KEY = "soundboard_ryhar_api_key";
   var STORAGE_API_PROMPTED = "soundboard_api_key_prompted";
   var SUPPORTED_AUDIO_RE = /\.(wav|mp3|ogg|m4a|flac|webm|aac)$/i;
@@ -54,6 +56,11 @@
   };
 
   var dom = {
+    appShell: document.getElementById("app-shell"),
+    mobileToolsToggle: document.getElementById("mobile-tools-toggle"),
+    mobileToolsToggleLabel: document.getElementById("mobile-tools-toggle-label"),
+    mobileFilterSummary: document.getElementById("mobile-filter-summary"),
+    mobileFilterSummaryText: document.getElementById("mobile-filter-summary-text"),
     oledDisplay: document.getElementById("oled-display"),
     oledStatusLabel: document.getElementById("oled-status-label"),
     oledCueText: document.getElementById("oled-cue-text"),
@@ -76,6 +83,12 @@
     searchInput: document.getElementById("search-input"),
     searchClearBtn: document.getElementById("search-clear-btn"),
     categoryRail: document.getElementById("category-rail"),
+    categoryMobileField: document.getElementById("category-mobile-field"),
+    categoryMobileSelect: document.getElementById("category-mobile-select"),
+    categoryMobileTrigger: document.getElementById("category-mobile-trigger"),
+    categoryMobileValue: document.getElementById("category-mobile-value"),
+    categoryMobileCount: document.getElementById("category-mobile-count"),
+    categoryMobileMenu: document.getElementById("category-mobile-menu"),
     queueModeBtn: document.getElementById("queue-mode-btn"),
     queuePanel: document.getElementById("queue-panel"),
     queueTitle: document.getElementById("queue-title"),
@@ -90,6 +103,8 @@
     queueOpenBtn: document.getElementById("queue-open-btn"),
     queueOpenLabel: document.getElementById("queue-open-label"),
     urlImportBar: document.getElementById("url-import-bar"),
+    urlImportToggle: document.getElementById("url-import-toggle"),
+    urlImportToggleLabel: document.getElementById("url-import-toggle-label"),
     urlTargetLabel: document.getElementById("url-target-label"),
     helperStatusPill: document.getElementById("helper-status-pill"),
     helperStatusText: document.getElementById("helper-status-text"),
@@ -1270,6 +1285,47 @@
     data.names.forEach(function (catName) {
       dom.categoryRail.appendChild(makeChip(catName, catName, data.catCounts.get(catName)));
     });
+
+    if (dom.categoryMobileSelect) {
+      dom.categoryMobileSelect.innerHTML = "";
+      var allOpt = document.createElement("option");
+      allOpt.value = "all";
+      allOpt.textContent = "Semua";
+      dom.categoryMobileSelect.appendChild(allOpt);
+
+      var mobileCountsMap = new Map();
+      mobileCountsMap.set("all", totalInType);
+
+      data.names.forEach(function (catName) {
+        var opt = document.createElement("option");
+        opt.value = catName;
+        opt.textContent = catName;
+        dom.categoryMobileSelect.appendChild(opt);
+        mobileCountsMap.set(String(catName).toLowerCase(), data.catCounts.get(catName));
+      });
+
+      dom.categoryMobileSelect.value = state.selectedCategory;
+      if (dom.categoryMobileCount) {
+        var activeCount = state.selectedCategory === "all"
+          ? totalInType
+          : (data.catCounts.get(state.selectedCategory) || 0);
+        dom.categoryMobileCount.textContent = String(activeCount);
+      }
+      renderHardwareSelect(
+        dom.categoryMobileSelect,
+        dom.categoryMobileValue,
+        dom.categoryMobileMenu,
+        dom.categoryMobileField,
+        dom.categoryMobileTrigger,
+        mobileCountsMap,
+        function (nextVal) {
+          state.selectedCategory = nextVal;
+          renderCategoryChips();
+          renderGrid();
+        }
+      );
+    }
+
     if (dom.deleteCategoryBtn) {
       var canDeleteCategory = state.selectedCategory !== "all";
       dom.deleteCategoryBtn.hidden = !canDeleteCategory;
@@ -1761,8 +1817,39 @@
       : "Ulangi antrian ke urutan pertama setelah lagu terakhir selesai";
   }
 
+  function setMobileToolsOpen(open) {
+    if (!dom.appShell) return;
+    var isOpen = Boolean(open);
+    dom.appShell.classList.toggle("is-mobile-tools-open", isOpen);
+    if (dom.mobileToolsToggle) {
+      dom.mobileToolsToggle.classList.toggle("is-active", isOpen);
+      dom.mobileToolsToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    }
+    if (dom.mobileToolsToggleLabel) {
+      dom.mobileToolsToggleLabel.textContent = isOpen ? "Tutup" : "Menu";
+    }
+  }
+
+  function syncMobileFilterSummary(visibleCount) {
+    if (!dom.mobileFilterSummaryText) return;
+    var typeLabel = state.selectedType === "efek"
+      ? "Efek"
+      : (state.selectedType === "sound" ? "Sound" : "Semua Jenis");
+    var catLabel = state.selectedCategory === "all" ? "Semua" : state.selectedCategory;
+    var parts = [typeLabel, catLabel];
+    if (state.searchQuery && state.searchQuery.trim()) {
+      parts.push("\"" + state.searchQuery.trim() + "\"");
+    }
+    if (state.queueModeEnabled) {
+      parts.push("Antrian");
+    }
+    var countSuffix = typeof visibleCount === "number" ? " (" + visibleCount + ")" : "";
+    dom.mobileFilterSummaryText.textContent = parts.join(" · ") + countSuffix;
+  }
+
   function renderGrid() {
     var list = getFilteredSounds();
+    syncMobileFilterSummary(list.length);
     var viewKey = getViewQueueKey();
     var isQueueView = getViewMode(viewKey) === "queue";
     var queueIds = getQueueIds(viewKey);
@@ -1836,8 +1923,22 @@
     }
   }
 
+  function setUrlImportBarOpen(open) {
+    if (!dom.urlImportBar) return;
+    var isOpen = Boolean(open);
+    dom.urlImportBar.classList.toggle("is-open", isOpen);
+    if (dom.urlImportToggle) {
+      dom.urlImportToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    }
+    if (dom.urlImportToggleLabel) {
+      dom.urlImportToggleLabel.textContent = isOpen ? "Tutup" : "Buka";
+    }
+  }
+
   function showUrlInlineAlert(message) {
     if (!dom.urlInlineAlert || !dom.urlInlineAlertText) return;
+    setMobileToolsOpen(true);
+    setUrlImportBarOpen(true);
     dom.urlInlineAlertText.textContent = message;
     dom.urlInlineAlert.hidden = false;
   }
@@ -1946,6 +2047,7 @@
 
   function closeAllHardwareSelects(exceptField) {
     var pairs = [
+      { field: dom.categoryMobileField, trigger: dom.categoryMobileTrigger, menu: dom.categoryMobileMenu },
       { field: dom.urlCategoryField, trigger: dom.urlCategoryTrigger, menu: dom.urlCategoryMenu },
       { field: dom.urlTypeField, trigger: dom.urlTypeTrigger, menu: dom.urlTypeMenu }
     ];
@@ -1972,7 +2074,7 @@
     }
   }
 
-  function renderHardwareSelect(selectEl, valueEl, menuEl, fieldEl, triggerEl, countMap) {
+  function renderHardwareSelect(selectEl, valueEl, menuEl, fieldEl, triggerEl, countMap, onSelect) {
     if (!selectEl) return;
     var optionNodes = Array.prototype.slice.call(selectEl.options || selectEl.children || []);
     var currentVal = selectEl.value;
@@ -2024,7 +2126,11 @@
         ev.stopPropagation();
         selectEl.value = opt.value;
         closeAllHardwareSelects(null);
-        syncUrlImportBarUI();
+        if (typeof onSelect === "function") {
+          onSelect(opt.value);
+        } else {
+          syncUrlImportBarUI();
+        }
         if (triggerEl && typeof triggerEl.focus === "function") {
           triggerEl.focus();
         }
@@ -3018,6 +3124,12 @@
       dom.urlImportForm.addEventListener("submit", handleUrlDownloadSubmit);
     }
 
+    if (dom.urlImportToggle && dom.urlImportBar) {
+      dom.urlImportToggle.addEventListener("click", function () {
+        setUrlImportBarOpen(!dom.urlImportBar.classList.contains("is-open"));
+      });
+    }
+
     if (dom.urlInput) {
       dom.urlInput.addEventListener("input", function () {
         if (!dom.urlInlineAlert.hidden) clearUrlInlineAlert();
@@ -3036,6 +3148,15 @@
       });
     }
 
+    if (dom.categoryMobileSelect) {
+      dom.categoryMobileSelect.addEventListener("change", function () {
+        state.selectedCategory = dom.categoryMobileSelect.value || "all";
+        renderCategoryChips();
+        renderGrid();
+      });
+    }
+
+    setupHardwareSelectEvents(dom.categoryMobileField, dom.categoryMobileTrigger, dom.categoryMobileMenu);
     setupHardwareSelectEvents(dom.urlCategoryField, dom.urlCategoryTrigger, dom.urlCategoryMenu);
     setupHardwareSelectEvents(dom.urlTypeField, dom.urlTypeTrigger, dom.urlTypeMenu);
 
@@ -3151,6 +3272,18 @@
         if (ev && ev.target === dom.createCategoryModal) {
           closeCreateCategoryModal();
         }
+      });
+    }
+
+    if (dom.mobileToolsToggle && dom.appShell) {
+      dom.mobileToolsToggle.addEventListener("click", function () {
+        setMobileToolsOpen(!dom.appShell.classList.contains("is-mobile-tools-open"));
+      });
+    }
+
+    if (dom.mobileFilterSummary) {
+      dom.mobileFilterSummary.addEventListener("click", function () {
+        setMobileToolsOpen(true);
       });
     }
 
