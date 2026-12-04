@@ -153,45 +153,78 @@ select {
   transform: rotate(180deg);
 }
 
-.mobile-filter-summary {
-  width: 100%;
-  min-height: 36px;
-  padding: 6px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-pad);
-  color: var(--ink-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  cursor: pointer;
-  text-align: left;
+.mobile-tools-toggle.has-active-filter {
+  border-color: var(--signal-cobalt-border);
 }
 
-.mobile-filter-summary-left {
+.mobile-tools-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--signal-cobalt);
+}
+
+.mobile-tools-dot[hidden] {
+  display: none;
+}
+
+.app-shell:not(.is-mobile-tools-open) .header-actions,
+.app-shell:not(.is-mobile-tools-open) .mixer-panel,
+.app-shell:not(.is-mobile-tools-open) .toolbar,
+.app-shell:not(.is-mobile-tools-open) .url-import-bar {
+  display: none;
+}
+
+.mobile-tools-toggle {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.mobile-filter-summary-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mobile-filter-summary-action {
-  flex: 0 0 auto;
-  color: var(--signal-cobalt);
+  min-height: 38px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-pad);
+  color: var(--ink-primary);
+  font-size: 12.5px;
   font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 1.5px 0 var(--bevel-shadow);
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-.app-shell.is-mobile-tools-open .mobile-filter-summary {
+.mobile-tools-toggle:hover {
+  background: var(--surface-pad-hover);
+}
+
+.mobile-tools-toggle.is-active {
+  background: var(--signal-cobalt-soft);
+  border-color: var(--signal-cobalt-border);
+  color: #1944A8;
+}
+
+.mobile-tools-chevron {
+  transition: transform 0.18s ease;
+}
+
+.mobile-tools-toggle.is-active .mobile-tools-chevron {
+  transform: rotate(180deg);
+}
+
+.mobile-tools-toggle.has-active-filter {
+  border-color: var(--signal-cobalt-border);
+}
+
+.mobile-tools-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--signal-cobalt);
+}
+
+.mobile-tools-dot[hidden] {
   display: none;
 }
 
@@ -306,9 +339,11 @@ select {
 /* Recessed OLED Display */
 .oled-strip {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
   border-radius: var(--radius-md);
   background: var(--oled-bg);
   border: 1px solid var(--oled-border);
@@ -326,12 +361,17 @@ select {
   min-width: 0;
 }
 
+.oled-left {
+  flex: 1 1 auto;
+}
+
 .oled-right {
-  justify-content: space-between;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: 10px;
   font-size: 11px;
   color: var(--oled-muted);
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  padding-top: 6px;
+  white-space: nowrap;
 }
 
 .oled-led {
@@ -386,6 +426,7 @@ select {
 }
 
 .oled-fade-meta {
+  display: none;
   font-variant-numeric: tabular-nums;
 }
 
@@ -769,6 +810,7 @@ select {
 
 .hw-select-mobile-cat .hw-select-menu {
   max-height: min(320px, 55dvh);
+  z-index: 60;
 }
 
 .category-rail {
@@ -2477,17 +2519,15 @@ select {
   }
 
   .oled-strip {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
+    padding: 10px 12px;
   }
 
   .oled-right {
-    border-top: none;
-    padding-top: 0;
-    justify-content: flex-end;
     gap: 14px;
-    flex: 0 0 auto;
+  }
+
+  .oled-fade-meta {
+    display: inline;
   }
 
   .sound-grid {
@@ -2545,8 +2585,16 @@ select {
     display: block;
   }
 
-  .mobile-tools-toggle,
-  .mobile-filter-summary {
+  .mobile-tools-toggle {
+    display: none;
+  }
+
+  .app-shell:not(.is-mobile-tools-open) .header-actions {
+    display: flex;
+    width: auto;
+  }
+
+  .mobile-tools-toggle {
     display: none;
   }
 

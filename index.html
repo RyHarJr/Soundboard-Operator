@@ -49,6 +49,29 @@
             <line x1="20" y1="12" x2="20" y2="3"></line>
           </svg>
           <span id="mobile-tools-toggle-label">Menu</span>
+          <span id="mobile-tools-dot" class="mobile-tools-dot" hidden aria-hidden="true"></span>
+          <svg class="mobile-tools-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          id="mobile-tools-toggle"
+          class="mobile-tools-toggle"
+          aria-expanded="false"
+          aria-controls="mobile-toolbar-section"
+          title="Buka atau tutup filter, pencarian, dan kontrol"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="21" x2="4" y2="14"></line>
+            <line x1="4" y1="10" x2="4" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12" y2="3"></line>
+            <line x1="20" y1="21" x2="20" y2="16"></line>
+            <line x1="20" y1="12" x2="20" y2="3"></line>
+          </svg>
+          <span id="mobile-tools-toggle-label">Menu</span>
           <svg class="mobile-tools-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="6 9 12 15 18 9"></polyline>
           </svg>
@@ -93,29 +116,41 @@
         </div>
       </div>
 
-      <!-- Compact Mobile Filter Summary (Visible when Menu collapsed on phone) -->
-      <button type="button" id="mobile-filter-summary" class="mobile-filter-summary" title="Ketuk untuk membuka filter, kategori, & tambah URL">
-        <span class="mobile-filter-summary-left">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
-          </svg>
-          <span id="mobile-filter-summary-text" class="mobile-filter-summary-text">Semua Jenis · Semua</span>
-        </span>
-        <span class="mobile-filter-summary-action">Ubah</span>
-      </button>
-
       <!-- Recessed OLED Telemetry Strip -->
       <div id="oled-display" class="oled-strip" data-state="ready" aria-live="polite">
         <div class="oled-left">
           <span class="oled-led" aria-hidden="true"></span>
           <span id="oled-status-label" class="oled-status">SIAP</span>
           <span class="oled-divider" aria-hidden="true">/</span>
-          <span id="oled-cue-text" class="oled-cue">Tekan tombol pad atau Spasi untuk test audio</span>
+          <span id="oled-cue-text" class="oled-cue">Ketuk pad untuk mainkan audio</span>
         </div>
         <div class="oled-right">
           <span id="oled-active-count" class="oled-counter">0 AKTIF</span>
           <span id="oled-fade-info" class="oled-fade-meta">IN 0.3s · OUT 0.8s</span>
         </div>
+      </div>
+
+      <div id="category-mobile-field" class="hw-select hw-select-mobile-cat">
+        <select id="category-mobile-select" class="hw-select-native" tabindex="-1" aria-hidden="true"></select>
+        <button
+          type="button"
+          id="category-mobile-trigger"
+          class="hw-select-trigger"
+          aria-haspopup="listbox"
+          aria-expanded="false"
+          aria-controls="category-mobile-menu"
+          aria-label="Pilih kategori filter"
+        >
+          <svg class="hw-select-leading" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+          </svg>
+          <span id="category-mobile-value" class="hw-select-value">Semua</span>
+          <span id="category-mobile-count" class="hw-select-count">0</span>
+          <svg class="hw-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+        <div id="category-mobile-menu" class="hw-select-menu" role="listbox" aria-label="Daftar kategori filter" hidden></div>
       </div>
     </header>
 
@@ -229,28 +264,6 @@
               <span id="delete-category-label">Hapus Kategori</span>
             </button>
           </div>
-        </div>
-        <div id="category-mobile-field" class="hw-select hw-select-mobile-cat">
-          <select id="category-mobile-select" class="hw-select-native" tabindex="-1" aria-hidden="true"></select>
-          <button
-            type="button"
-            id="category-mobile-trigger"
-            class="hw-select-trigger"
-            aria-haspopup="listbox"
-            aria-expanded="false"
-            aria-controls="category-mobile-menu"
-            aria-label="Pilih kategori filter"
-          >
-            <svg class="hw-select-leading" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-            </svg>
-            <span id="category-mobile-value" class="hw-select-value">Semua</span>
-            <span id="category-mobile-count" class="hw-select-count">0</span>
-            <svg class="hw-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
-          </button>
-          <div id="category-mobile-menu" class="hw-select-menu" role="listbox" aria-label="Daftar kategori filter" hidden></div>
         </div>
         <div id="category-rail" class="category-rail" role="group" aria-label="Filter Kategori"></div>
       </div>
@@ -477,7 +490,7 @@
         <span class="space-keycap">SPASI</span>
         <span class="space-copy">
           <strong id="space-btn-title" class="space-btn-title">Test Audio</strong>
-          <span id="space-btn-sub" class="space-btn-sub">Tekan Spasi saat diam untuk cek speaker</span>
+          <span id="space-btn-sub" class="space-btn-sub">Ketuk atau tekan Spasi untuk cek speaker</span>
         </span>
       </button>
 
@@ -589,7 +602,7 @@
         />
 
         <div id="create-cat-offline-note" class="modal-offline-note" hidden>
-          Helper lokal sedang offline. Kategori akan dibuat untuk sesi browser ini saja. Jalankan <code>Start Downloader.bat</code> untuk menyimpan permanen ke folder &amp; konfigurasi.
+          Helper lokal sedang offline. Kategori baru tetap disimpan di browser (<code>localStorage</code>) agar tidak hilang saat refresh. Jalankan <code>Start Downloader.bat</code> untuk menyimpan permanen ke folder &amp; konfigurasi.
         </div>
 
         <div id="create-category-alert" class="inline-alert" role="alert" hidden>
@@ -638,7 +651,7 @@
       <p id="delete-confirm-desc" class="modal-desc"></p>
 
       <div id="delete-offline-note" class="modal-offline-note" hidden>
-        Helper lokal sedang offline. Jika dilanjutkan sekarang, item hanya dihapus dari sesi browser ini. Jalankan <code>Start Downloader.bat</code> untuk menghapus file &amp; daftar konfigurasi secara permanen.
+        Helper lokal sedang offline. Jika dilanjutkan sekarang, perubahan hapus disimpan di browser (<code>localStorage</code>) agar tetap tersembunyi saat refresh. Jalankan <code>Start Downloader.bat</code> untuk menghapus file &amp; konfigurasi di disk secara permanen.
       </div>
 
       <div id="delete-confirm-alert" class="inline-alert" role="alert" hidden>

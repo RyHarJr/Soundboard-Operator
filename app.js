@@ -7,6 +7,7 @@
     : "http://127.0.0.1:2255";
   var STORAGE_API_KEY = "soundboard_ryhar_api_key";
   var STORAGE_API_PROMPTED = "soundboard_api_key_prompted";
+  var STORAGE_UI_STATE = "soundboard_ui_state_v1";
   var SUPPORTED_AUDIO_RE = /\.(wav|mp3|ogg|m4a|flac|webm|aac)$/i;
   var HOTKEY_POOL = [
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
@@ -37,7 +38,7 @@
     fadeInMs: clamp(Number(defaults.fadeInMs ?? 300), 0, 2000),
     fadeOutMs: clamp(Number(defaults.fadeOutMs ?? 800), 100, 3000),
     testSoundPath: typeof defaults.testSoundPath === "string" ? defaults.testSoundPath : "",
-    lastCue: "Tekan tombol pad atau Spasi untuk test audio",
+    lastCue: "Ketuk pad untuk mainkan audio",
     objectUrls: [],
     queueOrders: {},
     queueLabels: {},
@@ -50,6 +51,18 @@
     helperOnline: false,
     isDownloading: false,
     apiKey: "",
+    mixerOpen: false,
+    mobileToolsOpen: false,
+    urlImportOpen: false,
+    urlTargetCategory: "",
+    urlTargetType: "sound",
+    urlDraftUrl: "",
+    urlDraftName: "",
+    queueOrderPaths: {},
+    padLoopOverrides: {},
+    persistedAddedCategories: [],
+    persistedDeletedCategories: [],
+    persistedDeletedSounds: [],
     pendingDelete: null,
     isDeleting: false,
     isCreatingCategory: false
@@ -59,8 +72,7 @@
     appShell: document.getElementById("app-shell"),
     mobileToolsToggle: document.getElementById("mobile-tools-toggle"),
     mobileToolsToggleLabel: document.getElementById("mobile-tools-toggle-label"),
-    mobileFilterSummary: document.getElementById("mobile-filter-summary"),
-    mobileFilterSummaryText: document.getElementById("mobile-filter-summary-text"),
+    mobileToolsDot: document.getElementById("mobile-tools-dot"),
     oledDisplay: document.getElementById("oled-display"),
     oledStatusLabel: document.getElementById("oled-status-label"),
     oledCueText: document.getElementById("oled-cue-text"),
@@ -439,6 +451,42 @@
     state.queueOrders = orders;
     state.queueLabels = labels;
 
+    Object.keys(orders).forEach(function (qKey) {
+      var savedPaths = state.queueOrderPaths && state.queueOrderPaths[qKey];
+      if (!Array.isArray(savedPaths) || savedPaths.length === 0) return;
+
+      var pathToIds = {};
+      orders[qKey].forEach(function (sid) {
+        var snd = getSoundById(sid);
+        if (snd && snd.path) {
+          if (!pathToIds[snd.path]) pathToIds[snd.path] = [];
+          pathToIds[snd.path].push(sid);
+        }
+      });
+
+      var reordered = [];
+      var used = new Set();
+      savedPaths.forEach(function (p) {
+        var bucket = pathToIds[p];
+        if (bucket) {
+          bucket.forEach(function (sid) {
+            if (!used.has(sid)) {
+              used.add(sid);
+              reordered.push(sid);
+            }
+          });
+        }
+      });
+
+      orders[qKey].forEach(function (sid) {
+        if (!used.has(sid)) {
+          reordered.push(sid);
+        }
+      });
+
+      orders[qKey] = reordered;
+    });
+
     if (state.queueKey && !orders[state.queueKey]) {
       state.queueKey = null;
       state.queueCurrentId = null;
@@ -500,6 +548,11 @@
     nextOrder[targetIdx] = moved;
     state.queueOrders[qKey] = nextOrder;
 
+    state.queueOrderPaths[qKey] = nextOrder.map(function (sid) {
+      var snd = getSoundById(sid);
+      return snd && snd.path && String(snd.path).indexOf("blob:") !== 0 ? snd.path : "";
+    }).filter(Boolean);
+
     // Clear stale preloaded track if upcoming queue order changed
     voices.forEach(function (v) {
       if (v.isQueueVoice && v.queueKey === qKey) {
@@ -508,6 +561,7 @@
       }
     });
 
+    saveUiState();
     renderGrid();
     syncQueuePanelUI();
   }
@@ -950,6 +1004,10 @@
 
   function togglePadLoop(sound) {
     sound.loop = !sound.loop;
+    if (sound.path && String(sound.path).indexOf("blob:") !== 0) {
+      state.padLoopOverrides[sound.path] = Boolean(sound.loop);
+      saveUiState();
+    }
     getVoicesForPad(sound.id).forEach(function (v) {
       if (v.state !== "fading-out") {
         v.loop = sound.loop;
@@ -1152,7 +1210,7 @@
 
       dom.spaceMasterBtn.setAttribute("data-mode", "idle");
       dom.spaceBtnTitle.textContent = "Test Audio";
-      dom.spaceBtnSub.textContent = "Tekan Spasi saat diam untuk cek speaker";
+      dom.spaceBtnSub.textContent = "Ketuk atau tekan Spasi untuk cek speaker";
       return;
     }
 
@@ -1274,6 +1332,7 @@
 
       btn.addEventListener("click", function () {
         state.selectedCategory = value;
+        saveUiState();
         renderCategoryChips();
         renderGrid();
       });
@@ -1320,6 +1379,7 @@
         mobileCountsMap,
         function (nextVal) {
           state.selectedCategory = nextVal;
+          saveUiState();
           renderCategoryChips();
           renderGrid();
         }
@@ -1707,6 +1767,7 @@
     var next = Boolean(enabled);
     if (state.queueModeEnabled === next) return;
     state.queueModeEnabled = next;
+    saveUiState();
 
     if (!next) {
       state.queueActive = false;
@@ -1817,9 +1878,24 @@
       : "Ulangi antrian ke urutan pertama setelah lagu terakhir selesai";
   }
 
-  function setMobileToolsOpen(open) {
+  function setMixerOpen(open, skipSave) {
+    var isOpen = Boolean(open);
+    state.mixerOpen = isOpen;
+    if (dom.mixerPanel) {
+      dom.mixerPanel.classList.toggle("is-open", isOpen);
+    }
+    if (dom.controlsToggle) {
+      dom.controlsToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    }
+    if (!skipSave) {
+      saveUiState();
+    }
+  }
+
+  function setMobileToolsOpen(open, skipSave) {
     if (!dom.appShell) return;
     var isOpen = Boolean(open);
+    state.mobileToolsOpen = isOpen;
     dom.appShell.classList.toggle("is-mobile-tools-open", isOpen);
     if (dom.mobileToolsToggle) {
       dom.mobileToolsToggle.classList.toggle("is-active", isOpen);
@@ -1828,28 +1904,25 @@
     if (dom.mobileToolsToggleLabel) {
       dom.mobileToolsToggleLabel.textContent = isOpen ? "Tutup" : "Menu";
     }
+    if (!skipSave) {
+      saveUiState();
+    }
   }
 
-  function syncMobileFilterSummary(visibleCount) {
-    if (!dom.mobileFilterSummaryText) return;
-    var typeLabel = state.selectedType === "efek"
-      ? "Efek"
-      : (state.selectedType === "sound" ? "Sound" : "Semua Jenis");
-    var catLabel = state.selectedCategory === "all" ? "Semua" : state.selectedCategory;
-    var parts = [typeLabel, catLabel];
-    if (state.searchQuery && state.searchQuery.trim()) {
-      parts.push("\"" + state.searchQuery.trim() + "\"");
+  function syncMobileToolsIndicator() {
+    if (!dom.mobileToolsDot) return;
+    var hasActiveFilter = state.selectedType !== "all"
+      || Boolean(state.searchQuery && state.searchQuery.trim())
+      || Boolean(state.queueModeEnabled);
+    dom.mobileToolsDot.hidden = !hasActiveFilter;
+    if (dom.mobileToolsToggle) {
+      dom.mobileToolsToggle.classList.toggle("has-active-filter", hasActiveFilter);
     }
-    if (state.queueModeEnabled) {
-      parts.push("Antrian");
-    }
-    var countSuffix = typeof visibleCount === "number" ? " (" + visibleCount + ")" : "";
-    dom.mobileFilterSummaryText.textContent = parts.join(" · ") + countSuffix;
   }
 
   function renderGrid() {
     var list = getFilteredSounds();
-    syncMobileFilterSummary(list.length);
+    syncMobileToolsIndicator();
     var viewKey = getViewQueueKey();
     var isQueueView = getViewMode(viewKey) === "queue";
     var queueIds = getQueueIds(viewKey);
@@ -1923,9 +1996,10 @@
     }
   }
 
-  function setUrlImportBarOpen(open) {
+  function setUrlImportBarOpen(open, skipSave) {
     if (!dom.urlImportBar) return;
     var isOpen = Boolean(open);
+    state.urlImportOpen = isOpen;
     dom.urlImportBar.classList.toggle("is-open", isOpen);
     if (dom.urlImportToggle) {
       dom.urlImportToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
@@ -1933,12 +2007,15 @@
     if (dom.urlImportToggleLabel) {
       dom.urlImportToggleLabel.textContent = isOpen ? "Tutup" : "Buka";
     }
+    if (!skipSave) {
+      saveUiState();
+    }
   }
 
   function showUrlInlineAlert(message) {
     if (!dom.urlInlineAlert || !dom.urlInlineAlertText) return;
-    setMobileToolsOpen(true);
-    setUrlImportBarOpen(true);
+    setMobileToolsOpen(true, true);
+    setUrlImportBarOpen(true, true);
     dom.urlInlineAlertText.textContent = message;
     dom.urlInlineAlert.hidden = false;
   }
@@ -2025,7 +2102,7 @@
       existingNames.push(isEfekContext ? "Efek Acara" : "Vibes Song");
     }
 
-    var prevVal = dom.urlCategorySelect.value;
+    var prevVal = dom.urlCategorySelect.value || state.urlTargetCategory;
     dom.urlCategorySelect.innerHTML = "";
     existingNames.forEach(function (name) {
       var opt = document.createElement("option");
@@ -2211,7 +2288,12 @@
       dom.urlCategoryMenu,
       dom.urlCategoryField,
       dom.urlCategoryTrigger,
-      catCountsMap
+      catCountsMap,
+      function (nextVal) {
+        state.urlTargetCategory = nextVal || "";
+        saveUiState();
+        syncUrlImportBarUI();
+      }
     );
     renderHardwareSelect(
       dom.urlTypeSelect,
@@ -2219,7 +2301,12 @@
       dom.urlTypeMenu,
       dom.urlTypeField,
       dom.urlTypeTrigger,
-      null
+      null,
+      function (nextVal) {
+        state.urlTargetType = nextVal === "efek" ? "efek" : "sound";
+        saveUiState();
+        syncUrlImportBarUI();
+      }
     );
 
     var targetCategory = isAllCategory
@@ -2276,7 +2363,17 @@
     }
     state.selectedCategory = category;
 
+    if (newSound.path) {
+      state.persistedDeletedSounds = (state.persistedDeletedSounds || []).filter(function (p) {
+        return p !== newSound.path;
+      });
+    }
+    state.persistedDeletedCategories = (state.persistedDeletedCategories || []).filter(function (c) {
+      return c !== catKey;
+    });
+
     state.lastCue = "Ditambahkan ke " + category + ": " + newSound.name;
+    saveUiState();
     updateTypeCounts();
     renderCategoryChips();
     renderGrid();
@@ -2311,6 +2408,233 @@
     } catch (_err) {
       // Ignore storage errors
     }
+  }
+
+  function loadUiState() {
+    var raw = readStorage(STORAGE_UI_STATE);
+    if (!raw) return {};
+    try {
+      var parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch (_err) {
+      return {};
+    }
+  }
+
+  function saveUiState() {
+    var cleanQueuePaths = {};
+    Object.keys(state.queueOrderPaths || {}).forEach(function (qKey) {
+      var arr = state.queueOrderPaths[qKey];
+      if (!Array.isArray(arr) || arr.length === 0) return;
+      var filtered = arr.filter(function (p) {
+        return typeof p === "string" && p && p.indexOf("blob:") !== 0;
+      });
+      if (filtered.length > 0) cleanQueuePaths[qKey] = filtered;
+    });
+
+    var cleanPadLoops = {};
+    Object.keys(state.padLoopOverrides || {}).forEach(function (p) {
+      if (typeof p === "string" && p && p.indexOf("blob:") !== 0) {
+        cleanPadLoops[p] = Boolean(state.padLoopOverrides[p]);
+      }
+    });
+
+    var cleanViewModes = {};
+    Object.keys(state.viewModes || {}).forEach(function (qKey) {
+      var m = state.viewModes[qKey];
+      if (m === "grid" || m === "queue") {
+        cleanViewModes[qKey] = m;
+      }
+    });
+
+    var payload = {
+      masterVolume: clamp(Number(state.masterVolume), 0, 1),
+      fadeInMs: clamp(Number(state.fadeInMs), 0, 2000),
+      fadeOutMs: clamp(Number(state.fadeOutMs), 100, 3000),
+      mixerOpen: Boolean(state.mixerOpen),
+      mobileToolsOpen: Boolean(state.mobileToolsOpen),
+      urlImportOpen: Boolean(state.urlImportOpen),
+      selectedType: state.selectedType === "efek" || state.selectedType === "sound" ? state.selectedType : "all",
+      selectedCategory: String(state.selectedCategory || "all"),
+      searchQuery: String(state.searchQuery || ""),
+      queueModeEnabled: Boolean(state.queueModeEnabled),
+      queueLoop: Boolean(state.queueLoop),
+      viewModes: cleanViewModes,
+      queueOrderPaths: cleanQueuePaths,
+      padLoops: cleanPadLoops,
+      urlTargetCategory: String(state.urlTargetCategory || ""),
+      urlTargetType: state.urlTargetType === "efek" ? "efek" : "sound",
+      urlDraftUrl: String(state.urlDraftUrl || ""),
+      urlDraftName: String(state.urlDraftName || ""),
+      addedCategories: (state.persistedAddedCategories || []).slice(),
+      deletedCategories: (state.persistedDeletedCategories || []).slice(),
+      deletedSoundPaths: (state.persistedDeletedSounds || []).filter(function (p) {
+        return typeof p === "string" && p && p.indexOf("blob:") !== 0;
+      })
+    };
+
+    writeStorage(STORAGE_UI_STATE, JSON.stringify(payload));
+  }
+
+  function hydrateStateFromStorage() {
+    var saved = loadUiState();
+
+    if (typeof saved.masterVolume === "number" && Number.isFinite(saved.masterVolume)) {
+      state.masterVolume = clamp(saved.masterVolume, 0, 1);
+    }
+    if (typeof saved.fadeInMs === "number" && Number.isFinite(saved.fadeInMs)) {
+      state.fadeInMs = clamp(saved.fadeInMs, 0, 2000);
+    }
+    if (typeof saved.fadeOutMs === "number" && Number.isFinite(saved.fadeOutMs)) {
+      state.fadeOutMs = clamp(saved.fadeOutMs, 100, 3000);
+    }
+
+    if (saved.selectedType === "all" || saved.selectedType === "efek" || saved.selectedType === "sound") {
+      state.selectedType = saved.selectedType;
+    }
+    if (typeof saved.selectedCategory === "string" && saved.selectedCategory.trim()) {
+      state.selectedCategory = saved.selectedCategory.trim();
+    }
+    if (typeof saved.searchQuery === "string") {
+      state.searchQuery = saved.searchQuery;
+    }
+
+    if (typeof saved.mixerOpen === "boolean") state.mixerOpen = saved.mixerOpen;
+    if (typeof saved.mobileToolsOpen === "boolean") state.mobileToolsOpen = saved.mobileToolsOpen;
+    if (typeof saved.urlImportOpen === "boolean") state.urlImportOpen = saved.urlImportOpen;
+    if (typeof saved.queueModeEnabled === "boolean") state.queueModeEnabled = saved.queueModeEnabled;
+    if (typeof saved.queueLoop === "boolean") state.queueLoop = saved.queueLoop;
+
+    if (saved.viewModes && typeof saved.viewModes === "object" && !Array.isArray(saved.viewModes)) {
+      var vModes = {};
+      Object.keys(saved.viewModes).forEach(function (k) {
+        if (saved.viewModes[k] === "grid" || saved.viewModes[k] === "queue") {
+          vModes[k] = saved.viewModes[k];
+        }
+      });
+      state.viewModes = vModes;
+    }
+
+    if (saved.queueOrderPaths && typeof saved.queueOrderPaths === "object" && !Array.isArray(saved.queueOrderPaths)) {
+      var qPaths = {};
+      Object.keys(saved.queueOrderPaths).forEach(function (k) {
+        if (Array.isArray(saved.queueOrderPaths[k])) {
+          var cleanArr = saved.queueOrderPaths[k].filter(function (p) {
+            return typeof p === "string" && p && p.indexOf("blob:") !== 0;
+          });
+          if (cleanArr.length > 0) qPaths[k] = cleanArr;
+        }
+      });
+      state.queueOrderPaths = qPaths;
+    }
+
+    if (saved.padLoops && typeof saved.padLoops === "object" && !Array.isArray(saved.padLoops)) {
+      var loops = {};
+      Object.keys(saved.padLoops).forEach(function (p) {
+        if (typeof p === "string" && p && p.indexOf("blob:") !== 0 && typeof saved.padLoops[p] === "boolean") {
+          loops[p] = saved.padLoops[p];
+        }
+      });
+      state.padLoopOverrides = loops;
+    }
+
+    if (typeof saved.urlTargetCategory === "string") state.urlTargetCategory = saved.urlTargetCategory;
+    if (saved.urlTargetType === "efek" || saved.urlTargetType === "sound") state.urlTargetType = saved.urlTargetType;
+    if (typeof saved.urlDraftUrl === "string") state.urlDraftUrl = saved.urlDraftUrl;
+    if (typeof saved.urlDraftName === "string") state.urlDraftName = saved.urlDraftName;
+
+    if (Array.isArray(saved.addedCategories)) {
+      var seenAdd = new Set();
+      state.persistedAddedCategories = [];
+      saved.addedCategories.forEach(function (cat) {
+        var fmt = formatCategoryLabel(cat);
+        var lower = fmt.toLowerCase();
+        if (fmt && lower !== "semua" && lower !== "all" && !seenAdd.has(lower)) {
+          seenAdd.add(lower);
+          state.persistedAddedCategories.push(fmt);
+        }
+      });
+    }
+
+    if (Array.isArray(saved.deletedCategories)) {
+      var seenDelCat = new Set();
+      state.persistedDeletedCategories = [];
+      saved.deletedCategories.forEach(function (cat) {
+        var lower = String(cat || "").trim().toLowerCase();
+        if (lower && !seenDelCat.has(lower)) {
+          seenDelCat.add(lower);
+          state.persistedDeletedCategories.push(lower);
+        }
+      });
+    }
+
+    if (Array.isArray(saved.deletedSoundPaths)) {
+      var seenDelPath = new Set();
+      state.persistedDeletedSounds = [];
+      saved.deletedSoundPaths.forEach(function (p) {
+        if (typeof p === "string" && p && p.indexOf("blob:") !== 0 && !seenDelPath.has(p)) {
+          seenDelPath.add(p);
+          state.persistedDeletedSounds.push(p);
+        }
+      });
+    }
+  }
+
+  function applyPersistedLibraryOverrides(baseSounds) {
+    var rawSoundPathSet = new Set();
+    var rawCatLowerSet = new Set();
+
+    (baseSounds || []).forEach(function (s) {
+      if (s && s.path) rawSoundPathSet.add(s.path);
+      if (s && s.category) rawCatLowerSet.add(String(s.category).trim().toLowerCase());
+    });
+    (state.configuredCategories || []).forEach(function (cat) {
+      var k = String(cat || "").trim().toLowerCase();
+      if (k) rawCatLowerSet.add(k);
+    });
+
+    state.persistedDeletedSounds = (state.persistedDeletedSounds || []).filter(function (p) {
+      return rawSoundPathSet.has(p);
+    });
+    state.persistedDeletedCategories = (state.persistedDeletedCategories || []).filter(function (c) {
+      return rawCatLowerSet.has(c);
+    });
+
+    var deletedSoundSet = new Set(state.persistedDeletedSounds);
+    var deletedCatSet = new Set(state.persistedDeletedCategories);
+
+    state.persistedAddedCategories = (state.persistedAddedCategories || []).filter(function (cat) {
+      var lower = String(cat || "").trim().toLowerCase();
+      return lower && !rawCatLowerSet.has(lower) && !deletedCatSet.has(lower);
+    });
+
+    var filteredConfigured = (state.configuredCategories || []).filter(function (cat) {
+      return !deletedCatSet.has(String(cat || "").trim().toLowerCase());
+    });
+    var seenCats = new Set(filteredConfigured.map(function (c) { return String(c || "").trim().toLowerCase(); }));
+    state.persistedAddedCategories.forEach(function (cat) {
+      var lower = String(cat || "").trim().toLowerCase();
+      if (lower && !seenCats.has(lower)) {
+        seenCats.add(lower);
+        filteredConfigured.push(cat);
+      }
+    });
+    state.configuredCategories = filteredConfigured;
+
+    var loops = state.padLoopOverrides || {};
+    var nextSounds = (baseSounds || []).filter(function (s) {
+      if (deletedSoundSet.has(s.path)) return false;
+      if (deletedCatSet.has(String(s.category || "").trim().toLowerCase())) return false;
+      return true;
+    });
+
+    nextSounds.forEach(function (s) {
+      if (Object.prototype.hasOwnProperty.call(loops, s.path)) {
+        s.loop = Boolean(loops[s.path]);
+      }
+    });
+
+    return nextSounds;
   }
 
   function syncApiKeyUI() {
@@ -2462,20 +2786,41 @@
     clearDeleteAlert();
   }
 
-  function applyLocalDelete(target) {
+  function applyLocalDelete(target, persistedOnServer) {
     if (!target) return;
 
     if (target.kind === "sound" && target.sound) {
       var sid = target.sound.id;
+      var sPath = target.sound.path;
       fadeStopPad(sid);
       state.sounds = state.sounds.filter(function (s) {
         return s.id !== sid;
       });
+      if (sPath) {
+        delete state.padLoopOverrides[sPath];
+        Object.keys(state.queueOrderPaths || {}).forEach(function (qKey) {
+          if (Array.isArray(state.queueOrderPaths[qKey])) {
+            state.queueOrderPaths[qKey] = state.queueOrderPaths[qKey].filter(function (p) {
+              return p !== sPath;
+            });
+          }
+        });
+        if (!persistedOnServer && String(sPath).indexOf("blob:") !== 0) {
+          if (state.persistedDeletedSounds.indexOf(sPath) === -1) {
+            state.persistedDeletedSounds.push(sPath);
+          }
+        } else {
+          state.persistedDeletedSounds = state.persistedDeletedSounds.filter(function (p) {
+            return p !== sPath;
+          });
+        }
+      }
     } else if (target.kind === "category") {
       var catLower = String(target.category || "").trim().toLowerCase();
       state.sounds.forEach(function (s) {
         if (String(s.category || "").trim().toLowerCase() === catLower) {
           fadeStopPad(s.id);
+          if (s.path) delete state.padLoopOverrides[s.path];
         }
       });
       state.sounds = state.sounds.filter(function (s) {
@@ -2484,11 +2829,24 @@
       state.configuredCategories = (state.configuredCategories || []).filter(function (cat) {
         return String(cat || "").trim().toLowerCase() !== catLower;
       });
+      state.persistedAddedCategories = (state.persistedAddedCategories || []).filter(function (cat) {
+        return String(cat || "").trim().toLowerCase() !== catLower;
+      });
+      delete state.viewModes[catLower];
+      delete state.queueOrderPaths[catLower];
       if (String(state.selectedCategory || "").trim().toLowerCase() === catLower) {
         state.selectedCategory = "all";
       }
+      if (!persistedOnServer && catLower && state.persistedDeletedCategories.indexOf(catLower) === -1) {
+        state.persistedDeletedCategories.push(catLower);
+      } else if (persistedOnServer) {
+        state.persistedDeletedCategories = state.persistedDeletedCategories.filter(function (c) {
+          return c !== catLower;
+        });
+      }
     }
 
+    saveUiState();
     rebuildQueues();
     updateTypeCounts();
     renderCategoryChips();
@@ -2506,7 +2864,7 @@
     var isBlobSound = !isCategory && target.sound && String(target.sound.path || "").indexOf("blob:") === 0;
 
     if (isBlobSound) {
-      applyLocalDelete(target);
+      applyLocalDelete(target, true);
       closeDeleteConfirmModal();
       showToast("success", "Sound \"" + target.sound.name + "\" dihapus dari sesi ini.");
       return;
@@ -2545,7 +2903,7 @@
         });
       });
     }).then(function () {
-      applyLocalDelete(target);
+      applyLocalDelete(target, didPersist);
       state.isDeleting = false;
       closeDeleteConfirmModal();
       var itemLabel = isCategory
@@ -2554,7 +2912,7 @@
       if (didPersist) {
         showToast("success", itemLabel + " berhasil dihapus permanen.");
       } else {
-        showToast("warning", itemLabel + " dihapus untuk sesi ini. Jalankan Start Downloader.bat untuk hapus permanen.");
+        showToast("warning", itemLabel + " dihapus & disimpan di browser (localStorage). Jalankan Start Downloader.bat untuk hapus file di disk.");
       }
     }).catch(function (err) {
       state.isDeleting = false;
@@ -2611,7 +2969,19 @@
     if (!already) {
       state.configuredCategories.push(cleanName);
     }
+    state.persistedDeletedCategories = (state.persistedDeletedCategories || []).filter(function (c) {
+      return c !== lower;
+    });
+    if (!persisted) {
+      var alreadyAdded = (state.persistedAddedCategories || []).some(function (c) {
+        return String(c || "").toLowerCase() === lower;
+      });
+      if (!alreadyAdded) {
+        state.persistedAddedCategories.push(cleanName);
+      }
+    }
     state.selectedCategory = cleanName;
+    saveUiState();
     rebuildQueues();
     renderCategoryChips();
     renderGrid();
@@ -2623,7 +2993,7 @@
     if (persisted) {
       showToast("success", "Kategori \"" + cleanName + "\" berhasil dibuat.");
     } else {
-      showToast("warning", "Kategori \"" + cleanName + "\" dibuat untuk sesi ini. Jalankan Start Downloader.bat untuk menyimpan permanen.");
+      showToast("warning", "Kategori \"" + cleanName + "\" disimpan di browser (localStorage). Jalankan Start Downloader.bat untuk simpan ke disk.");
     }
   }
 
@@ -2760,6 +3130,8 @@
         return payload;
       });
     }).then(function (payload) {
+      state.urlDraftUrl = "";
+      state.urlDraftName = "";
       var added = appendDownloadedSound(payload.sound, payload.displayName);
       if (dom.urlInput) dom.urlInput.value = "";
       if (dom.urlNameInput) dom.urlNameInput.value = "";
@@ -2874,6 +3246,7 @@
     dom.searchClearBtn.hidden = true;
     setActiveTypeButton("all");
 
+    saveUiState();
     rebuildQueues();
     updateTypeCounts();
     renderCategoryChips();
@@ -2950,6 +3323,7 @@
           dom.searchInput.value = "";
           state.searchQuery = "";
           dom.searchClearBtn.hidden = true;
+          saveUiState();
           renderGrid();
         }
         dom.searchInput.blur();
@@ -2990,23 +3364,25 @@
       state.masterVolume = pct / 100;
       dom.masterVolumeVal.textContent = pct + "%";
       voices.forEach(applyVoiceVolume);
+      saveUiState();
     });
 
     dom.fadeInSlider.addEventListener("input", function () {
       state.fadeInMs = clamp(Number(dom.fadeInSlider.value), 0, 2000);
       dom.fadeInVal.textContent = formatSeconds(state.fadeInMs);
       syncGlobalStatusUI();
+      saveUiState();
     });
 
     dom.fadeOutSlider.addEventListener("input", function () {
       state.fadeOutMs = clamp(Number(dom.fadeOutSlider.value), 100, 3000);
       dom.fadeOutVal.textContent = formatSeconds(state.fadeOutMs);
       syncGlobalStatusUI();
+      saveUiState();
     });
 
     dom.controlsToggle.addEventListener("click", function () {
-      var isOpen = dom.mixerPanel.classList.toggle("is-open");
-      dom.controlsToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      setMixerOpen(!state.mixerOpen);
     });
 
     dom.typeButtons.forEach(function (btn) {
@@ -3015,6 +3391,7 @@
         state.selectedType = val;
         setActiveTypeButton(val);
         renderCategoryChips();
+        saveUiState();
         renderGrid();
       });
     });
@@ -3022,6 +3399,7 @@
     dom.searchInput.addEventListener("input", function () {
       state.searchQuery = dom.searchInput.value;
       dom.searchClearBtn.hidden = !state.searchQuery;
+      saveUiState();
       renderGrid();
     });
 
@@ -3029,6 +3407,7 @@
       dom.searchInput.value = "";
       state.searchQuery = "";
       dom.searchClearBtn.hidden = true;
+      saveUiState();
       renderGrid();
       dom.searchInput.focus();
     });
@@ -3040,6 +3419,7 @@
       dom.searchInput.value = "";
       dom.searchClearBtn.hidden = true;
       setActiveTypeButton("all");
+      saveUiState();
       renderCategoryChips();
       renderGrid();
     });
@@ -3099,6 +3479,7 @@
           v.preloadedForSoundId = null;
         }
       });
+      saveUiState();
       syncQueuePanelUI();
     });
 
@@ -3107,6 +3488,7 @@
         var viewKey = getViewQueueKey();
         var curMode = getViewMode(viewKey);
         state.viewModes[viewKey] = curMode === "queue" ? "grid" : "queue";
+        saveUiState();
         renderGrid();
       });
     }
@@ -3116,6 +3498,7 @@
       state.selectedType = "all";
       setActiveTypeButton("all");
       state.selectedCategory = state.queueKey === ALL_QUEUE_KEY ? "all" : (state.queueLabels[state.queueKey] || "all");
+      saveUiState();
       renderCategoryChips();
       renderGrid();
     });
@@ -3132,18 +3515,31 @@
 
     if (dom.urlInput) {
       dom.urlInput.addEventListener("input", function () {
-        if (!dom.urlInlineAlert.hidden) clearUrlInlineAlert();
+        state.urlDraftUrl = dom.urlInput.value;
+        saveUiState();
+        if (dom.urlInlineAlert && !dom.urlInlineAlert.hidden) clearUrlInlineAlert();
+      });
+    }
+
+    if (dom.urlNameInput) {
+      dom.urlNameInput.addEventListener("input", function () {
+        state.urlDraftName = dom.urlNameInput.value;
+        saveUiState();
       });
     }
 
     if (dom.urlCategorySelect) {
       dom.urlCategorySelect.addEventListener("change", function () {
+        state.urlTargetCategory = dom.urlCategorySelect.value || "";
+        saveUiState();
         syncUrlImportBarUI();
       });
     }
 
     if (dom.urlTypeSelect) {
       dom.urlTypeSelect.addEventListener("change", function () {
+        state.urlTargetType = dom.urlTypeSelect.value === "efek" ? "efek" : "sound";
+        saveUiState();
         syncUrlImportBarUI();
       });
     }
@@ -3151,6 +3547,7 @@
     if (dom.categoryMobileSelect) {
       dom.categoryMobileSelect.addEventListener("change", function () {
         state.selectedCategory = dom.categoryMobileSelect.value || "all";
+        saveUiState();
         renderCategoryChips();
         renderGrid();
       });
@@ -3281,17 +3678,15 @@
       });
     }
 
-    if (dom.mobileFilterSummary) {
-      dom.mobileFilterSummary.addEventListener("click", function () {
-        setMobileToolsOpen(true);
-      });
-    }
-
     document.addEventListener("keydown", handleKeyDown);
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("beforeunload", saveUiState);
+    }
   }
 
   function init() {
-    state.sounds = normalizeSoundEntries(rawConfig.sounds);
+    hydrateStateFromStorage();
+    state.sounds = applyPersistedLibraryOverrides(normalizeSoundEntries(rawConfig.sounds));
     state.apiKey = readStorage(STORAGE_API_KEY).trim();
     rebuildQueues();
 
@@ -3305,7 +3700,27 @@
     dom.fadeOutSlider.value = String(state.fadeOutMs);
     dom.fadeOutVal.textContent = formatSeconds(state.fadeOutMs);
 
-    setActiveTypeButton("all");
+    if (dom.searchInput) {
+      dom.searchInput.value = state.searchQuery;
+    }
+    if (dom.searchClearBtn) {
+      dom.searchClearBtn.hidden = !state.searchQuery;
+    }
+    if (dom.urlInput) {
+      dom.urlInput.value = state.urlDraftUrl;
+    }
+    if (dom.urlNameInput) {
+      dom.urlNameInput.value = state.urlDraftName;
+    }
+    if (dom.urlTypeSelect) {
+      dom.urlTypeSelect.value = state.urlTargetType;
+    }
+
+    setMixerOpen(state.mixerOpen, true);
+    setMobileToolsOpen(state.mobileToolsOpen, true);
+    setUrlImportBarOpen(state.urlImportOpen, true);
+
+    setActiveTypeButton(state.selectedType);
     updateTypeCounts();
     renderCategoryChips();
     syncQueueModeToggleUI();
