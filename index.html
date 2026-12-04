@@ -55,28 +55,6 @@
           </svg>
         </button>
 
-        <button
-          type="button"
-          id="mobile-tools-toggle"
-          class="mobile-tools-toggle"
-          aria-expanded="false"
-          aria-controls="mobile-toolbar-section"
-          title="Buka atau tutup filter, pencarian, dan kontrol"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="4" y1="21" x2="4" y2="14"></line>
-            <line x1="4" y1="10" x2="4" y2="3"></line>
-            <line x1="12" y1="21" x2="12" y2="12"></line>
-            <line x1="12" y1="8" x2="12" y2="3"></line>
-            <line x1="20" y1="21" x2="20" y2="16"></line>
-            <line x1="20" y1="12" x2="20" y2="3"></line>
-          </svg>
-          <span id="mobile-tools-toggle-label">Menu</span>
-          <svg class="mobile-tools-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="6 9 12 15 18 9"></polyline>
-          </svg>
-        </button>
-
         <div class="header-actions">
           <input
             type="file"
@@ -86,6 +64,39 @@
             accept="audio/*"
             hidden
           >
+          <div id="desktop-layout-switcher" class="layout-switcher" role="group" aria-label="Layout Tampilan Desktop">
+            <button type="button" class="layout-switch-btn is-active" data-layout="single" aria-pressed="true" title="Tampilan 1 Layar Penuh">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              </svg>
+              <span>1 Layar</span>
+            </button>
+            <button type="button" class="layout-switch-btn" data-layout="split-2" aria-pressed="false" title="Split 2 Kolom (1x2) dengan kategori berbeda">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                <line x1="12" y1="4" x2="12" y2="20"></line>
+              </svg>
+              <span>2 Split</span>
+            </button>
+            <button type="button" class="layout-switch-btn" data-layout="split-2x2" aria-pressed="false" title="Split Grid 2x2 (4 Panel) dengan kategori berbeda">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                <line x1="12" y1="4" x2="12" y2="20"></line>
+                <line x1="3" y1="12" x2="21" y2="12"></line>
+              </svg>
+              <span>2x2</span>
+            </button>
+            <button type="button" class="layout-switch-btn" data-layout="split-4" aria-pressed="false" title="Split 4 Kolom sejajar (1x4) dengan kategori berbeda">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                <line x1="7" y1="4" x2="7" y2="20"></line>
+                <line x1="12" y1="4" x2="12" y2="20"></line>
+                <line x1="17" y1="4" x2="17" y2="20"></line>
+              </svg>
+              <span>4 Kolom</span>
+            </button>
+          </div>
+
           <button type="button" id="load-folder-btn" class="btn-hardware" title="Muat folder sound lokal tambahan dari perangkat">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
@@ -99,6 +110,7 @@
             class="btn-hardware btn-controls-toggle"
             aria-expanded="false"
             aria-controls="mixer-panel"
+            title="Buka Mixer Audio & Pengaturan"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="4" y1="21" x2="4" y2="14"></line>
@@ -111,7 +123,7 @@
               <line x1="9" y1="8" x2="15" y2="8"></line>
               <line x1="17" y1="16" x2="23" y2="16"></line>
             </svg>
-            <span>Kontrol</span>
+            <span>Pengaturan</span>
           </button>
         </div>
       </div>
@@ -126,7 +138,7 @@
         </div>
         <div class="oled-right">
           <span id="oled-active-count" class="oled-counter">0 AKTIF</span>
-          <span id="oled-fade-info" class="oled-fade-meta">IN 0.3s · OUT 0.8s</span>
+          <span id="oled-fade-info" class="oled-fade-meta">VOL 85% · IN 0.3s · OUT 0.8s</span>
         </div>
       </div>
 
@@ -154,35 +166,6 @@
       </div>
     </header>
 
-    <!-- Audio Controls / Mixer Strip -->
-    <section id="mixer-panel" class="mixer-panel" aria-label="Kontrol Volume dan Fade">
-      <div class="mixer-grid">
-        <div class="mixer-control">
-          <div class="mixer-label-row">
-            <label for="master-volume">Volume Master</label>
-            <output id="master-volume-val" for="master-volume" class="mixer-readout">85%</output>
-          </div>
-          <input type="range" id="master-volume" min="0" max="100" step="1" value="85">
-        </div>
-
-        <div class="mixer-control">
-          <div class="mixer-label-row">
-            <label for="fade-in-ms">Fade Masuk (In)</label>
-            <output id="fade-in-val" for="fade-in-ms" class="mixer-readout">0.3s</output>
-          </div>
-          <input type="range" id="fade-in-ms" min="0" max="2000" step="50" value="300">
-        </div>
-
-        <div class="mixer-control">
-          <div class="mixer-label-row">
-            <label for="fade-out-ms">Fade Keluar (Out)</label>
-            <output id="fade-out-val" for="fade-out-ms" class="mixer-readout">0.8s</output>
-          </div>
-          <input type="range" id="fade-out-ms" min="100" max="3000" step="50" value="800">
-        </div>
-      </div>
-    </section>
-
     <!-- Filter & Search Toolbar -->
     <section id="mobile-toolbar-section" class="toolbar" aria-label="Filter dan Pencarian Sound">
       <div class="toolbar-top">
@@ -204,20 +187,12 @@
             </button>
           </div>
 
-          <button type="button" id="queue-mode-btn" class="queue-mode-toggle" role="switch" aria-checked="false" title="Aktifkan Mode Antrian untuk memutar urutan lagu otomatis & menampilkan bar antrian">
-            <span class="queue-mode-toggle-label">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15V6"></path>
-                <path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"></path>
-                <path d="M12 12H3"></path>
-                <path d="M16 6H3"></path>
-                <path d="M12 18H3"></path>
-              </svg>
-              <span>Mode Antrian</span>
-            </span>
-            <span class="toggle-track" aria-hidden="true">
-              <span class="toggle-thumb"></span>
-            </span>
+          <button type="button" id="split-add-category-btn" class="cat-add-btn split-only-btn" hidden title="Buat kategori baru">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span>Kategori Baru</span>
           </button>
         </div>
 
@@ -465,6 +440,8 @@
         </div>
       </section>
 
+      <div id="split-desk" class="split-desk" hidden aria-live="polite"></div>
+
       <div id="sound-grid" class="sound-grid" aria-live="polite"></div>
 
       <div id="empty-state" class="empty-state" hidden>
@@ -498,6 +475,210 @@
         <span class="legend-label">Shortcut:</span>
         <kbd>Tombol di Pad</kbd>
         <span class="legend-text">langsung play</span>
+      </div>
+
+      <div id="pro-dock-controls" class="pro-dock-controls" hidden>
+        <button type="button" id="pro-settings-btn" class="pro-dock-btn" title="Buka Mixer Audio &amp; Pengaturan">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="21" x2="4" y2="14"></line>
+            <line x1="4" y1="10" x2="4" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12" y2="3"></line>
+            <line x1="20" y1="21" x2="20" y2="16"></line>
+            <line x1="20" y1="12" x2="20" y2="3"></line>
+            <line x1="1" y1="14" x2="7" y2="14"></line>
+            <line x1="9" y1="8" x2="15" y2="8"></line>
+            <line x1="17" y1="16" x2="23" y2="16"></line>
+          </svg>
+          <span class="pro-dock-btn-label">Pengaturan</span>
+        </button>
+        <button type="button" id="pro-exit-btn" class="pro-dock-btn pro-dock-btn-exit" title="Keluar dari Mode Profesional &amp; tampilkan header kembali">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 14 10 14 10 20"></polyline>
+            <polyline points="20 10 14 10 14 4"></polyline>
+            <line x1="14" y1="10" x2="21" y2="3"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+          <span class="pro-dock-btn-label">Keluar Pro</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mixer & Pengaturan Modal -->
+  <div id="mixer-panel" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" hidden>
+    <div class="modal-card modal-card-settings">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <div class="modal-icon-box" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" y1="21" x2="4" y2="14"></line>
+              <line x1="4" y1="10" x2="4" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12" y2="3"></line>
+              <line x1="20" y1="21" x2="20" y2="16"></line>
+              <line x1="20" y1="12" x2="20" y2="3"></line>
+              <line x1="1" y1="14" x2="7" y2="14"></line>
+              <line x1="9" y1="8" x2="15" y2="8"></line>
+              <line x1="17" y1="16" x2="23" y2="16"></line>
+            </svg>
+          </div>
+          <h2 id="settings-modal-title" class="modal-title">Mixer &amp; Pengaturan</h2>
+        </div>
+        <button type="button" id="settings-modal-close" class="modal-close-btn" aria-label="Tutup Mixer &amp; Pengaturan">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <section class="settings-section" aria-label="Mixer Audio">
+        <div class="settings-section-head">
+          <h3 class="settings-section-title">Mixer Audio</h3>
+          <button type="button" id="reset-mixer-btn" class="settings-mini-btn" title="Kembalikan Volume &amp; Fade ke default">Reset Mixer</button>
+        </div>
+        <div class="mixer-grid">
+          <div class="mixer-control">
+            <div class="mixer-label-row">
+              <label for="master-volume">Volume Master</label>
+              <output id="master-volume-val" for="master-volume" class="mixer-readout">85%</output>
+            </div>
+            <input type="range" id="master-volume" min="0" max="100" step="1" value="85">
+          </div>
+
+          <div class="mixer-control">
+            <div class="mixer-label-row">
+              <label for="fade-in-ms">Fade Masuk (In)</label>
+              <output id="fade-in-val" for="fade-in-ms" class="mixer-readout">0.3s</output>
+            </div>
+            <input type="range" id="fade-in-ms" min="0" max="2000" step="50" value="300">
+          </div>
+
+          <div class="mixer-control">
+            <div class="mixer-label-row">
+              <label for="fade-out-ms">Fade Keluar (Out)</label>
+              <output id="fade-out-val" for="fade-out-ms" class="mixer-readout">0.8s</output>
+            </div>
+            <input type="range" id="fade-out-ms" min="100" max="3000" step="50" value="800">
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-label="Custom Layout Desktop">
+        <div class="settings-section-head">
+          <h3 class="settings-section-title">Custom Layout Desktop</h3>
+          <span class="settings-badge-note">≥ 768px</span>
+        </div>
+        <p class="settings-hint">Bagi layar desktop menjadi beberapa panel dengan kategori berbeda sekaligus.</p>
+
+        <div class="layout-preset-grid" role="group" aria-label="Pilih Preset Layout Desktop">
+          <button type="button" class="layout-preset-btn is-active" data-layout="single" aria-pressed="true">
+            <svg width="26" height="18" viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect x="2" y="2" width="24" height="16" rx="2.5"></rect>
+            </svg>
+            <span class="layout-preset-name">1 Layar</span>
+            <span class="layout-preset-sub">Penuh</span>
+          </button>
+          <button type="button" class="layout-preset-btn" data-layout="split-2" aria-pressed="false">
+            <svg width="26" height="18" viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect x="2" y="2" width="24" height="16" rx="2.5"></rect>
+              <line x1="14" y1="2" x2="14" y2="18"></line>
+            </svg>
+            <span class="layout-preset-name">2 Split</span>
+            <span class="layout-preset-sub">1×2 Panel</span>
+          </button>
+          <button type="button" class="layout-preset-btn" data-layout="split-2x2" aria-pressed="false">
+            <svg width="26" height="18" viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect x="2" y="2" width="24" height="16" rx="2.5"></rect>
+              <line x1="14" y1="2" x2="14" y2="18"></line>
+              <line x1="2" y1="10" x2="26" y2="10"></line>
+            </svg>
+            <span class="layout-preset-name">2×2</span>
+            <span class="layout-preset-sub">4 Panel</span>
+          </button>
+          <button type="button" class="layout-preset-btn" data-layout="split-4" aria-pressed="false">
+            <svg width="26" height="18" viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect x="2" y="2" width="24" height="16" rx="2.5"></rect>
+              <line x1="8" y1="2" x2="8" y2="18"></line>
+              <line x1="14" y1="2" x2="14" y2="18"></line>
+              <line x1="20" y1="2" x2="20" y2="18"></line>
+            </svg>
+            <span class="layout-preset-name">4 Kolom</span>
+            <span class="layout-preset-sub">1×4 Panel</span>
+          </button>
+        </div>
+
+        <div id="settings-split-config" class="settings-split-config" hidden></div>
+      </section>
+
+      <section class="settings-section" aria-label="Pengaturan Lain">
+        <div class="settings-section-head">
+          <h3 class="settings-section-title">Pengaturan Lain</h3>
+        </div>
+
+        <div class="settings-list">
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <span class="settings-row-title">Mode Profesional</span>
+              <span class="settings-row-desc">Sembunyikan seluruh header &amp; toolbar atas agar hanya panel soundboard yang tampil penuh</span>
+            </div>
+            <button type="button" id="pro-mode-btn" class="queue-mode-toggle settings-switch" role="switch" aria-checked="false" title="Aktifkan Mode Profesional (hanya tampilkan panel)">
+              <span class="queue-mode-toggle-label">Pro</span>
+              <span class="toggle-track" aria-hidden="true">
+                <span class="toggle-thumb"></span>
+              </span>
+            </button>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <span class="settings-row-title">Mode Antrian Otomatis</span>
+              <span class="settings-row-desc">Putar berurutan dengan transisi fade &amp; tampilkan kontrol antrian</span>
+            </div>
+            <button type="button" id="queue-mode-btn" class="queue-mode-toggle settings-switch" role="switch" aria-checked="false" title="Aktifkan Mode Antrian">
+              <span class="queue-mode-toggle-label">Antrian</span>
+              <span class="toggle-track" aria-hidden="true">
+                <span class="toggle-thumb"></span>
+              </span>
+            </button>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <span class="settings-row-title">Tampilkan Bar Tambah URL</span>
+              <span class="settings-row-desc">Sembunyikan bar downloader YouTube / TikTok agar area pad lebih lega</span>
+            </div>
+            <button type="button" id="url-bar-visibility-btn" class="queue-mode-toggle settings-switch is-active" role="switch" aria-checked="true" title="Tampilkan atau sembunyikan bar Tambah dari URL">
+              <span class="queue-mode-toggle-label">Tampil</span>
+              <span class="toggle-track" aria-hidden="true">
+                <span class="toggle-thumb"></span>
+              </span>
+            </button>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <span class="settings-row-title">API Key Downloader</span>
+              <span id="settings-apikey-status" class="settings-row-desc">Belum diatur</span>
+            </div>
+            <button type="button" id="settings-apikey-btn" class="queue-btn">Atur API Key</button>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <span class="settings-row-title">Reset Pengaturan UI</span>
+              <span class="settings-row-desc">Kembalikan mixer, layout, filter, &amp; urutan ke awal (API Key tetap aman)</span>
+            </div>
+            <button type="button" id="reset-ui-state-btn" class="queue-btn modal-btn-danger">Reset UI</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="modal-actions">
+        <div class="modal-actions-right">
+          <button type="button" id="settings-modal-done" class="url-submit-btn">Selesai</button>
+        </div>
       </div>
     </div>
   </div>

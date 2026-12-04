@@ -54,6 +54,10 @@
     mixerOpen: false,
     mobileToolsOpen: false,
     urlImportOpen: false,
+    showUrlBar: true,
+    proMode: false,
+    desktopLayout: "single",
+    splitPaneCategories: ["", "", "", ""],
     urlTargetCategory: "",
     urlTargetType: "sound",
     urlDraftUrl: "",
@@ -80,8 +84,19 @@
     oledFadeInfo: document.getElementById("oled-fade-info"),
     loadFolderBtn: document.getElementById("load-folder-btn"),
     folderInput: document.getElementById("folder-input"),
+    desktopLayoutSwitcher: document.getElementById("desktop-layout-switcher"),
+    layoutButtons: Array.prototype.slice.call(document.querySelectorAll("[data-layout]")),
     controlsToggle: document.getElementById("controls-toggle"),
     mixerPanel: document.getElementById("mixer-panel"),
+    settingsModalClose: document.getElementById("settings-modal-close"),
+    settingsModalDone: document.getElementById("settings-modal-done"),
+    resetMixerBtn: document.getElementById("reset-mixer-btn"),
+    settingsSplitConfig: document.getElementById("settings-split-config"),
+    proModeBtn: document.getElementById("pro-mode-btn"),
+    urlBarVisibilityBtn: document.getElementById("url-bar-visibility-btn"),
+    settingsApiKeyStatus: document.getElementById("settings-apikey-status"),
+    settingsApiKeyBtn: document.getElementById("settings-apikey-btn"),
+    resetUiStateBtn: document.getElementById("reset-ui-state-btn"),
     masterVolumeSlider: document.getElementById("master-volume"),
     masterVolumeVal: document.getElementById("master-volume-val"),
     fadeInSlider: document.getElementById("fade-in-ms"),
@@ -161,6 +176,7 @@
     deleteCancelBtn: document.getElementById("delete-cancel-btn"),
     deleteConfirmBtn: document.getElementById("delete-confirm-btn"),
     addCategoryBtn: document.getElementById("add-category-btn"),
+    splitAddCategoryBtn: document.getElementById("split-add-category-btn"),
     createCategoryModal: document.getElementById("create-category-modal"),
     createCategoryClose: document.getElementById("create-category-close"),
     createCategoryForm: document.getElementById("create-category-form"),
@@ -170,6 +186,7 @@
     createCategoryAlertText: document.getElementById("create-category-alert-text"),
     createCategoryCancel: document.getElementById("create-category-cancel"),
     createCategorySave: document.getElementById("create-category-save"),
+    splitDesk: document.getElementById("split-desk"),
     soundGrid: document.getElementById("sound-grid"),
     emptyState: document.getElementById("empty-state"),
     emptyTitle: document.getElementById("empty-title"),
@@ -178,10 +195,14 @@
     spaceMasterBtn: document.getElementById("space-master-btn"),
     spaceBtnTitle: document.getElementById("space-btn-title"),
     spaceBtnSub: document.getElementById("space-btn-sub"),
+    proDockControls: document.getElementById("pro-dock-controls"),
+    proSettingsBtn: document.getElementById("pro-settings-btn"),
+    proExitBtn: document.getElementById("pro-exit-btn"),
     toastContainer: document.getElementById("toast-container")
   };
 
   var padElements = new Map();
+  var dynamicHardwareSelects = [];
   var voices = new Map();
   var voiceSeq = 0;
   var rafId = null;
@@ -1104,33 +1125,25 @@
   // =========================================
   // UI Syncing
   // =========================================
+  function registerPadElement(soundId, el) {
+    if (!soundId || !el) return;
+    var list = padElements.get(soundId);
+    if (!list) {
+      padElements.set(soundId, [el]);
+    } else if (list.indexOf(el) === -1) {
+      list.push(el);
+    }
+  }
+
   function syncPadVisuals(soundId) {
     if (!soundId) return;
-    var el = padElements.get(soundId);
-    if (!el) return;
+    var list = padElements.get(soundId);
+    if (!list || list.length === 0) return;
 
     var sound = state.sounds.find(function (s) {
       return s.id === soundId;
     });
-    var loopBtn = el.querySelector(".pad-loop-btn");
-    if (sound && loopBtn) {
-      loopBtn.classList.toggle("is-active", Boolean(sound.loop));
-      loopBtn.setAttribute("aria-pressed", sound.loop ? "true" : "false");
-      loopBtn.title = sound.loop ? "Loop aktif (klik untuk matikan)" : "Aktifkan ulang otomatis (Loop)";
-    }
-
     var padVoices = getVoicesForPad(soundId);
-    var statusTextEl = el.querySelector(".pad-state-text");
-    var isQueueRow = el.classList.contains("is-queue-item");
-
-    if (padVoices.length === 0) {
-      el.classList.remove("is-playing", "is-fading");
-      el.style.setProperty("--progress", "0%");
-      el.style.setProperty("--gain", "0");
-      if (statusTextEl) statusTextEl.textContent = isQueueRow ? "ANTRE" : "SIAP";
-      return;
-    }
-
     var anyActive = padVoices.some(function (v) {
       return v.state !== "fading-out";
     });
@@ -1140,23 +1153,47 @@
     var anyQueued = padVoices.some(function (v) {
       return v.state !== "fading-out" && v.isQueueVoice;
     });
-    if (anyActive) {
-      el.classList.add("is-playing");
-      el.classList.remove("is-fading");
-      if (statusTextEl) {
-        statusTextEl.textContent = anyLooping ? "LOOP" : (anyQueued ? "DIPUTAR" : "AKTIF");
+
+    list.forEach(function (el) {
+      var loopBtn = el.querySelector(".pad-loop-btn");
+      if (sound && loopBtn) {
+        loopBtn.classList.toggle("is-active", Boolean(sound.loop));
+        loopBtn.setAttribute("aria-pressed", sound.loop ? "true" : "false");
+        loopBtn.title = sound.loop ? "Loop aktif (klik untuk matikan)" : "Aktifkan ulang otomatis (Loop)";
       }
-    } else {
-      el.classList.remove("is-playing");
-      el.classList.add("is-fading");
-      if (statusTextEl) statusTextEl.textContent = "FADE";
+
+      var statusTextEl = el.querySelector(".pad-state-text");
+      var isQueueRow = el.classList.contains("is-queue-item");
+
+      if (padVoices.length === 0) {
+        el.classList.remove("is-playing", "is-fading");
+        el.style.setProperty("--progress", "0%");
+        el.style.setProperty("--gain", "0");
+        if (statusTextEl) statusTextEl.textContent = isQueueRow ? "ANTRE" : "SIAP";
+        return;
+      }
+
+      if (anyActive) {
+        el.classList.add("is-playing");
+        el.classList.remove("is-fading");
+        if (statusTextEl) {
+          statusTextEl.textContent = anyLooping ? "LOOP" : (anyQueued ? "DIPUTAR" : "AKTIF");
+        }
+      } else {
+        el.classList.remove("is-playing");
+        el.classList.add("is-fading");
+        if (statusTextEl) statusTextEl.textContent = "FADE";
+      }
+    });
+
+    if (padVoices.length > 0) {
+      syncPadProgress(soundId);
     }
-    syncPadProgress(soundId);
   }
 
   function syncPadProgress(soundId) {
-    var el = padElements.get(soundId);
-    if (!el) return;
+    var list = padElements.get(soundId);
+    if (!list || list.length === 0) return;
     var padVoices = getVoicesForPad(soundId);
     if (padVoices.length === 0) return;
 
@@ -1170,18 +1207,24 @@
     var elapsed = latest.getElapsedMs ? latest.getElapsedMs() : 0;
     var pct = dur > 0 ? clamp((elapsed / dur) * 100, 0, 100) : 100;
 
-    el.style.setProperty("--progress", pct.toFixed(1) + "%");
-    el.style.setProperty("--gain", latest.currentGain.toFixed(2));
+    var pctStr = pct.toFixed(1) + "%";
+    var gainStr = latest.currentGain.toFixed(2);
+    list.forEach(function (el) {
+      el.style.setProperty("--progress", pctStr);
+      el.style.setProperty("--gain", gainStr);
+    });
   }
 
   function syncAllPadMetersReset() {
-    padElements.forEach(function (el, sid) {
+    padElements.forEach(function (list, sid) {
       if (getVoicesForPad(sid).length === 0) {
-        el.classList.remove("is-playing", "is-fading");
-        el.style.setProperty("--progress", "0%");
-        el.style.setProperty("--gain", "0");
-        var st = el.querySelector(".pad-state-text");
-        if (st) st.textContent = "SIAP";
+        (list || []).forEach(function (el) {
+          el.classList.remove("is-playing", "is-fading");
+          el.style.setProperty("--progress", "0%");
+          el.style.setProperty("--gain", "0");
+          var st = el.querySelector(".pad-state-text");
+          if (st) st.textContent = el.classList.contains("is-queue-item") ? "ANTRE" : "SIAP";
+        });
       }
     });
   }
@@ -1201,7 +1244,7 @@
     var activeCount = anyNonFading && visibleActiveCount > 0 ? visibleActiveCount : totalCount;
 
     dom.oledActiveCount.textContent = activeCount + " AKTIF";
-    dom.oledFadeInfo.textContent = "IN " + formatSeconds(state.fadeInMs) + " · OUT " + formatSeconds(state.fadeOutMs);
+    dom.oledFadeInfo.textContent = "VOL " + Math.round(state.masterVolume * 100) + "% · IN " + formatSeconds(state.fadeInMs) + " · OUT " + formatSeconds(state.fadeOutMs);
 
     if (activeCount === 0) {
       dom.oledDisplay.setAttribute("data-state", "ready");
@@ -1245,12 +1288,16 @@
     dom.spaceBtnSub.textContent = activeCount + " audio aktif · Fade keluar " + formatSeconds(state.fadeOutMs);
   }
 
-  function flashButtonPress(el) {
-    if (!el) return;
-    el.classList.add("is-pressed");
-    window.setTimeout(function () {
-      el.classList.remove("is-pressed");
-    }, 130);
+  function flashButtonPress(target) {
+    if (!target) return;
+    var els = Array.isArray(target) ? target : [target];
+    els.forEach(function (el) {
+      if (!el) return;
+      el.classList.add("is-pressed");
+      window.setTimeout(function () {
+        el.classList.remove("is-pressed");
+      }, 130);
+    });
   }
 
   // =========================================
@@ -1878,18 +1925,394 @@
       : "Ulangi antrian ke urutan pertama setelah lagu terakhir selesai";
   }
 
-  function setMixerOpen(open, skipSave) {
+  function setMixerOpen(open) {
     var isOpen = Boolean(open);
     state.mixerOpen = isOpen;
     if (dom.mixerPanel) {
+      dom.mixerPanel.hidden = !isOpen;
       dom.mixerPanel.classList.toggle("is-open", isOpen);
     }
     if (dom.controlsToggle) {
       dom.controlsToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
     }
+    if (isOpen && dom.settingsModalClose && typeof dom.settingsModalClose.focus === "function") {
+      dom.settingsModalClose.focus();
+    }
+  }
+
+  function setUrlBarVisible(visible, skipSave) {
+    var show = Boolean(visible);
+    state.showUrlBar = show;
+    if (dom.appShell) {
+      dom.appShell.classList.toggle("is-url-bar-hidden", !show);
+    }
+    if (dom.urlBarVisibilityBtn) {
+      dom.urlBarVisibilityBtn.classList.toggle("is-active", show);
+      dom.urlBarVisibilityBtn.setAttribute("aria-checked", show ? "true" : "false");
+    }
     if (!skipSave) {
       saveUiState();
     }
+  }
+
+  function setProMode(enabled, skipSave) {
+    var active = Boolean(enabled);
+    state.proMode = active;
+    if (dom.appShell) {
+      dom.appShell.classList.toggle("is-pro-mode", active);
+    }
+    if (typeof document !== "undefined" && document.body && document.body.classList) {
+      document.body.classList.toggle("is-pro-mode", active);
+    }
+    if (dom.proModeBtn) {
+      dom.proModeBtn.classList.toggle("is-active", active);
+      dom.proModeBtn.setAttribute("aria-checked", active ? "true" : "false");
+    }
+    if (dom.proDockControls) {
+      dom.proDockControls.hidden = !active;
+    }
+    if (!skipSave) {
+      saveUiState();
+    }
+  }
+
+  function resetMixerToDefaults() {
+    state.masterVolume = clamp(Number(defaults.masterVolume ?? 0.85), 0, 1);
+    state.fadeInMs = clamp(Number(defaults.fadeInMs ?? 300), 0, 2000);
+    state.fadeOutMs = clamp(Number(defaults.fadeOutMs ?? 800), 100, 3000);
+
+    var volPct = Math.round(state.masterVolume * 100);
+    if (dom.masterVolumeSlider) dom.masterVolumeSlider.value = String(volPct);
+    if (dom.masterVolumeVal) dom.masterVolumeVal.textContent = volPct + "%";
+    if (dom.fadeInSlider) dom.fadeInSlider.value = String(state.fadeInMs);
+    if (dom.fadeInVal) dom.fadeInVal.textContent = formatSeconds(state.fadeInMs);
+    if (dom.fadeOutSlider) dom.fadeOutSlider.value = String(state.fadeOutMs);
+    if (dom.fadeOutVal) dom.fadeOutVal.textContent = formatSeconds(state.fadeOutMs);
+
+    voices.forEach(applyVoiceVolume);
+    syncGlobalStatusUI();
+    saveUiState();
+    showToast("info", "Volume & Fade dikembalikan ke default.");
+  }
+
+  function getSplitPaneCount(layout) {
+    if (layout === "split-2") return 2;
+    if (layout === "split-2x2" || layout === "split-4") return 4;
+    return 0;
+  }
+
+  function getSplitSelectableCategories() {
+    var items = [];
+    var validValues = new Set();
+    var efekCount = 0;
+    var soundCount = 0;
+    var catCounts = new Map();
+
+    state.sounds.forEach(function (s) {
+      if (s.type === "efek") efekCount += 1;
+      else soundCount += 1;
+      var cat = formatCategoryLabel(s.category || "Umum");
+      catCounts.set(cat, (catCounts.get(cat) || 0) + 1);
+    });
+
+    (state.configuredCategories || []).forEach(function (cat) {
+      var clean = formatCategoryLabel(cat);
+      if (clean && !catCounts.has(clean)) {
+        catCounts.set(clean, 0);
+      }
+    });
+
+    items.push({ value: "all", label: "Semua Sound & Efek", count: state.sounds.length });
+    items.push({ value: "__type__:efek", label: "Semua Efek", count: efekCount });
+    items.push({ value: "__type__:sound", label: "Semua Sound", count: soundCount });
+
+    Array.from(catCounts.keys()).sort(compareCategoryNames).forEach(function (catName) {
+      items.push({ value: catName, label: catName, count: catCounts.get(catName) || 0 });
+    });
+
+    items.forEach(function (it) {
+      validValues.add(it.value);
+    });
+
+    return { items: items, validValues: validValues };
+  }
+
+  function ensureSplitPaneDefaults() {
+    var count = getSplitPaneCount(state.desktopLayout);
+    if (count === 0) return;
+
+    var data = getSplitSelectableCategories();
+    if (!Array.isArray(state.splitPaneCategories)) {
+      state.splitPaneCategories = ["", "", "", ""];
+    }
+    while (state.splitPaneCategories.length < 4) {
+      state.splitPaneCategories.push("");
+    }
+
+    var preferredPool = data.items
+      .filter(function (it) { return it.count > 0 && it.value !== "all" && it.value.indexOf("__type__:") !== 0; })
+      .map(function (it) { return it.value; });
+    ["__type__:efek", "__type__:sound", "all"].forEach(function (fb) {
+      if (data.validValues.has(fb)) preferredPool.push(fb);
+    });
+
+    var used = new Set();
+    for (var i = 0; i < count; i += 1) {
+      var cur = state.splitPaneCategories[i];
+      if (cur && data.validValues.has(cur)) {
+        used.add(cur);
+      } else {
+        state.splitPaneCategories[i] = "";
+      }
+    }
+
+    for (var j = 0; j < count; j += 1) {
+      if (state.splitPaneCategories[j]) continue;
+      var pick = preferredPool.find(function (cand) { return !used.has(cand); }) || preferredPool[0] || "all";
+      state.splitPaneCategories[j] = pick;
+      used.add(pick);
+    }
+  }
+
+  function getSoundsForSplitPane(paneValue) {
+    var q = state.searchQuery.trim().toLowerCase();
+    return state.sounds.filter(function (s) {
+      if (paneValue === "__type__:efek" && s.type !== "efek") return false;
+      else if (paneValue === "__type__:sound" && s.type !== "sound") return false;
+      else if (paneValue && paneValue !== "all" && paneValue.indexOf("__type__:") !== 0 && s.category !== paneValue) return false;
+
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().indexOf(q) !== -1 ||
+        s.category.toLowerCase().indexOf(q) !== -1 ||
+        s.type.toLowerCase().indexOf(q) !== -1 ||
+        (s.key && s.key.toLowerCase() === q)
+      );
+    });
+  }
+
+  function setDesktopLayout(nextLayout, skipSave) {
+    var valid = nextLayout === "split-2" || nextLayout === "split-2x2" || nextLayout === "split-4"
+      ? nextLayout
+      : "single";
+    state.desktopLayout = valid;
+    var isSplit = valid !== "single";
+
+    if (dom.appShell) {
+      dom.appShell.classList.toggle("is-split-layout", isSplit);
+      dom.appShell.setAttribute("data-desktop-layout", valid);
+    }
+    if (typeof document !== "undefined" && document.body && document.body.classList) {
+      document.body.classList.toggle("is-split-layout", isSplit);
+    }
+
+    (dom.layoutButtons || []).forEach(function (btn) {
+      var active = btn.getAttribute("data-layout") === valid;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+
+    if (dom.splitAddCategoryBtn) {
+      dom.splitAddCategoryBtn.hidden = !isSplit;
+    }
+
+    if (isSplit) {
+      ensureSplitPaneDefaults();
+    }
+
+    renderSettingsSplitConfig();
+    if (!skipSave) {
+      saveUiState();
+    }
+    renderGrid();
+  }
+
+  function renderSettingsSplitConfig() {
+    if (!dom.settingsSplitConfig) return;
+    var count = getSplitPaneCount(state.desktopLayout);
+    if (count === 0) {
+      dom.settingsSplitConfig.hidden = true;
+      dom.settingsSplitConfig.innerHTML = "";
+      return;
+    }
+
+    ensureSplitPaneDefaults();
+    var data = getSplitSelectableCategories();
+    dom.settingsSplitConfig.hidden = false;
+    dom.settingsSplitConfig.innerHTML = "";
+
+    for (var i = 0; i < count; i += 1) {
+      (function (paneIdx) {
+        var row = document.createElement("div");
+        row.className = "settings-split-row";
+
+        var label = document.createElement("label");
+        label.className = "settings-split-label";
+        label.setAttribute("for", "settings-pane-select-" + paneIdx);
+        label.textContent = "PANEL " + (paneIdx + 1);
+
+        var sel = document.createElement("select");
+        sel.id = "settings-pane-select-" + paneIdx;
+        sel.className = "settings-split-select";
+
+        data.items.forEach(function (it) {
+          var opt = document.createElement("option");
+          opt.value = it.value;
+          opt.textContent = it.label + " (" + it.count + ")";
+          sel.appendChild(opt);
+        });
+
+        sel.value = state.splitPaneCategories[paneIdx] || "all";
+        sel.addEventListener("change", function () {
+          state.splitPaneCategories[paneIdx] = sel.value || "all";
+          saveUiState();
+          renderGrid();
+        });
+
+        row.appendChild(label);
+        row.appendChild(sel);
+        dom.settingsSplitConfig.appendChild(row);
+      })(i);
+    }
+  }
+
+  function renderSplitDesk() {
+    if (!dom.splitDesk) return;
+    dynamicHardwareSelects = [];
+    var count = getSplitPaneCount(state.desktopLayout);
+
+    if (count === 0) {
+      dom.splitDesk.hidden = true;
+      if (typeof dom.splitDesk.removeAttribute === "function") {
+        dom.splitDesk.removeAttribute("data-layout");
+      }
+      dom.splitDesk.innerHTML = "";
+      return;
+    }
+
+    ensureSplitPaneDefaults();
+    var catData = getSplitSelectableCategories();
+    var countMap = new Map();
+    catData.items.forEach(function (it) {
+      countMap.set(String(it.value).toLowerCase(), it.count);
+    });
+
+    dom.splitDesk.hidden = false;
+    dom.splitDesk.setAttribute("data-layout", state.desktopLayout);
+    dom.splitDesk.innerHTML = "";
+
+    var deskFrag = document.createDocumentFragment();
+    for (var i = 0; i < count; i += 1) {
+      (function (paneIdx) {
+        var pane = document.createElement("section");
+        pane.className = "split-pane";
+        pane.setAttribute("data-pane-index", String(paneIdx));
+        pane.setAttribute("aria-label", "Panel Split " + (paneIdx + 1));
+
+        var header = document.createElement("div");
+        header.className = "split-pane-header";
+
+        var badge = document.createElement("span");
+        badge.className = "split-pane-badge";
+        badge.textContent = "PANEL " + (paneIdx + 1);
+
+        var field = document.createElement("div");
+        field.className = "hw-select split-pane-select";
+
+        var nativeSel = document.createElement("select");
+        nativeSel.className = "hw-select-native";
+        nativeSel.setAttribute("tabindex", "-1");
+        nativeSel.setAttribute("aria-hidden", "true");
+        catData.items.forEach(function (it) {
+          var opt = document.createElement("option");
+          opt.value = it.value;
+          opt.textContent = it.label;
+          nativeSel.appendChild(opt);
+        });
+        nativeSel.value = state.splitPaneCategories[paneIdx] || "all";
+
+        var trigger = document.createElement("button");
+        trigger.type = "button";
+        trigger.className = "hw-select-trigger";
+        trigger.setAttribute("aria-haspopup", "listbox");
+        trigger.setAttribute("aria-expanded", "false");
+        trigger.setAttribute("aria-label", "Pilih kategori Panel " + (paneIdx + 1));
+
+        var valSpan = document.createElement("span");
+        valSpan.className = "hw-select-value";
+        valSpan.textContent = "Semua";
+
+        var chev = document.createElement("span");
+        chev.className = "hw-select-chevron";
+        chev.setAttribute("aria-hidden", "true");
+        chev.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9" /></svg>';
+
+        trigger.appendChild(valSpan);
+        trigger.appendChild(chev);
+
+        var menu = document.createElement("div");
+        menu.className = "hw-select-menu";
+        menu.setAttribute("role", "listbox");
+        menu.hidden = true;
+
+        field.appendChild(nativeSel);
+        field.appendChild(trigger);
+        field.appendChild(menu);
+
+        dynamicHardwareSelects.push({ field: field, trigger: trigger, menu: menu });
+        setupHardwareSelectEvents(field, trigger, menu);
+
+        nativeSel.addEventListener("change", function () {
+          state.splitPaneCategories[paneIdx] = nativeSel.value || "all";
+          saveUiState();
+          renderSettingsSplitConfig();
+          renderGrid();
+        });
+
+        renderHardwareSelect(
+          nativeSel,
+          valSpan,
+          menu,
+          field,
+          trigger,
+          countMap,
+          function (nextVal) {
+            state.splitPaneCategories[paneIdx] = nextVal || "all";
+            saveUiState();
+            renderSettingsSplitConfig();
+            renderGrid();
+          }
+        );
+
+        header.appendChild(badge);
+        header.appendChild(field);
+
+        var paneGrid = document.createElement("div");
+        paneGrid.className = "split-pane-grid";
+
+        var paneSounds = getSoundsForSplitPane(state.splitPaneCategories[paneIdx]);
+        if (paneSounds.length === 0) {
+          var emptyBox = document.createElement("div");
+          emptyBox.className = "split-pane-empty";
+          emptyBox.textContent = state.searchQuery.trim()
+            ? "Tidak ada sound cocok di kategori ini."
+            : "Belum ada sound di kategori ini.";
+          paneGrid.appendChild(emptyBox);
+        } else {
+          paneSounds.forEach(function (sound) {
+            var card = createPadElement(sound);
+            registerPadElement(sound.id, card);
+            paneGrid.appendChild(card);
+          });
+        }
+
+        pane.appendChild(header);
+        pane.appendChild(paneGrid);
+        deskFrag.appendChild(pane);
+      })(i);
+    }
+
+    dom.splitDesk.appendChild(deskFrag);
   }
 
   function setMobileToolsOpen(open, skipSave) {
@@ -1946,6 +2369,11 @@
         dom.resetFilterBtn.hidden = false;
       }
       dom.emptyState.hidden = false;
+      renderSplitDesk();
+      renderSettingsSplitConfig();
+      padElements.forEach(function (_list, sid) {
+        syncPadVisuals(sid);
+      });
       syncQueuePanelUI();
       syncUrlImportBarUI();
       return;
@@ -1962,13 +2390,15 @@
       var padEl = isQueueView
         ? createQueueRowElement(sound, qIdx, viewKey, queueIds.length)
         : createPadElement(sound);
-      padElements.set(sound.id, padEl);
+      registerPadElement(sound.id, padEl);
       frag.appendChild(padEl);
     });
     dom.soundGrid.appendChild(frag);
 
-    renderList.forEach(function (sound) {
-      syncPadVisuals(sound.id);
+    renderSplitDesk();
+    renderSettingsSplitConfig();
+    padElements.forEach(function (_list, sid) {
+      syncPadVisuals(sid);
     });
     syncQueuePanelUI();
     syncUrlImportBarUI();
@@ -2127,7 +2557,7 @@
       { field: dom.categoryMobileField, trigger: dom.categoryMobileTrigger, menu: dom.categoryMobileMenu },
       { field: dom.urlCategoryField, trigger: dom.urlCategoryTrigger, menu: dom.urlCategoryMenu },
       { field: dom.urlTypeField, trigger: dom.urlTypeTrigger, menu: dom.urlTypeMenu }
-    ];
+    ].concat(dynamicHardwareSelects || []);
     pairs.forEach(function (pair) {
       if (!pair.field || pair.field === exceptField) return;
       pair.field.classList.remove("is-open");
@@ -2451,9 +2881,14 @@
       masterVolume: clamp(Number(state.masterVolume), 0, 1),
       fadeInMs: clamp(Number(state.fadeInMs), 0, 2000),
       fadeOutMs: clamp(Number(state.fadeOutMs), 100, 3000),
-      mixerOpen: Boolean(state.mixerOpen),
       mobileToolsOpen: Boolean(state.mobileToolsOpen),
       urlImportOpen: Boolean(state.urlImportOpen),
+      showUrlBar: Boolean(state.showUrlBar),
+      proMode: Boolean(state.proMode),
+      desktopLayout: state.desktopLayout === "split-2" || state.desktopLayout === "split-2x2" || state.desktopLayout === "split-4"
+        ? state.desktopLayout
+        : "single",
+      splitPaneCategories: Array.isArray(state.splitPaneCategories) ? state.splitPaneCategories.slice(0, 4) : ["", "", "", ""],
       selectedType: state.selectedType === "efek" || state.selectedType === "sound" ? state.selectedType : "all",
       selectedCategory: String(state.selectedCategory || "all"),
       searchQuery: String(state.searchQuery || ""),
@@ -2499,9 +2934,19 @@
       state.searchQuery = saved.searchQuery;
     }
 
-    if (typeof saved.mixerOpen === "boolean") state.mixerOpen = saved.mixerOpen;
     if (typeof saved.mobileToolsOpen === "boolean") state.mobileToolsOpen = saved.mobileToolsOpen;
     if (typeof saved.urlImportOpen === "boolean") state.urlImportOpen = saved.urlImportOpen;
+    if (typeof saved.showUrlBar === "boolean") state.showUrlBar = saved.showUrlBar;
+    if (typeof saved.proMode === "boolean") state.proMode = saved.proMode;
+    if (saved.desktopLayout === "single" || saved.desktopLayout === "split-2" || saved.desktopLayout === "split-2x2" || saved.desktopLayout === "split-4") {
+      state.desktopLayout = saved.desktopLayout;
+    }
+    if (Array.isArray(saved.splitPaneCategories)) {
+      state.splitPaneCategories = [0, 1, 2, 3].map(function (idx) {
+        var v = saved.splitPaneCategories[idx];
+        return typeof v === "string" ? v.trim() : "";
+      });
+    }
     if (typeof saved.queueModeEnabled === "boolean") state.queueModeEnabled = saved.queueModeEnabled;
     if (typeof saved.queueLoop === "boolean") state.queueLoop = saved.queueLoop;
 
@@ -2637,12 +3082,80 @@
     return nextSounds;
   }
 
+  function resetAllUiSettings() {
+    fadeStopAll();
+    removeStorage(STORAGE_UI_STATE);
+
+    state.masterVolume = clamp(Number(defaults.masterVolume ?? 0.85), 0, 1);
+    state.fadeInMs = clamp(Number(defaults.fadeInMs ?? 300), 0, 2000);
+    state.fadeOutMs = clamp(Number(defaults.fadeOutMs ?? 800), 100, 3000);
+    state.selectedType = "all";
+    state.selectedCategory = "all";
+    state.searchQuery = "";
+    state.queueModeEnabled = false;
+    state.queueLoop = true;
+    state.viewModes = {};
+    state.queueOrderPaths = {};
+    state.padLoopOverrides = {};
+    state.persistedAddedCategories = [];
+    state.persistedDeletedCategories = [];
+    state.persistedDeletedSounds = [];
+    state.mobileToolsOpen = false;
+    state.urlImportOpen = false;
+    state.showUrlBar = true;
+    state.proMode = false;
+    state.desktopLayout = "single";
+    state.splitPaneCategories = ["", "", "", ""];
+    state.urlTargetCategory = "";
+    state.urlTargetType = "sound";
+    state.urlDraftUrl = "";
+    state.urlDraftName = "";
+    state.configuredCategories = Array.isArray(rawConfig.categories)
+      ? rawConfig.categories.map(formatCategoryLabel).filter(Boolean)
+      : [];
+    state.sounds = normalizeSoundEntries(rawConfig.sounds);
+    state.lastCue = "Ketuk pad untuk mainkan audio";
+
+    rebuildQueues();
+
+    var volPct = Math.round(state.masterVolume * 100);
+    if (dom.masterVolumeSlider) dom.masterVolumeSlider.value = String(volPct);
+    if (dom.masterVolumeVal) dom.masterVolumeVal.textContent = volPct + "%";
+    if (dom.fadeInSlider) dom.fadeInSlider.value = String(state.fadeInMs);
+    if (dom.fadeInVal) dom.fadeInVal.textContent = formatSeconds(state.fadeInMs);
+    if (dom.fadeOutSlider) dom.fadeOutSlider.value = String(state.fadeOutMs);
+    if (dom.fadeOutVal) dom.fadeOutVal.textContent = formatSeconds(state.fadeOutMs);
+    if (dom.searchInput) dom.searchInput.value = "";
+    if (dom.searchClearBtn) dom.searchClearBtn.hidden = true;
+    if (dom.urlInput) dom.urlInput.value = "";
+    if (dom.urlNameInput) dom.urlNameInput.value = "";
+    if (dom.urlTypeSelect) dom.urlTypeSelect.value = "sound";
+
+    setActiveTypeButton("all");
+    setMobileToolsOpen(false, true);
+    setUrlImportBarOpen(false, true);
+    setUrlBarVisible(true, true);
+    setProMode(false, true);
+    updateTypeCounts();
+    renderCategoryChips();
+    syncQueueModeToggleUI();
+    setDesktopLayout("single", true);
+    syncGlobalStatusUI();
+    syncQueuePanelUI();
+    syncUrlImportBarUI();
+    setMixerOpen(false);
+    showToast("info", "Semua pengaturan UI dikembalikan ke default.");
+  }
+
   function syncApiKeyUI() {
     var hasKey = Boolean(state.apiKey && state.apiKey.trim());
     if (dom.apiKeyOpenBtn && dom.apiKeyPillText) {
       dom.apiKeyOpenBtn.classList.toggle("is-configured", hasKey);
       dom.apiKeyOpenBtn.classList.toggle("is-missing", !hasKey);
       dom.apiKeyPillText.textContent = hasKey ? "API Key siap" : "API Key belum diatur";
+    }
+    if (dom.settingsApiKeyStatus) {
+      dom.settingsApiKeyStatus.textContent = hasKey ? "Tersimpan di localStorage browser" : "Belum diatur";
     }
     if (dom.apiKeyClearBtn) {
       dom.apiKeyClearBtn.hidden = !hasKey;
@@ -3315,6 +3828,14 @@
       return;
     }
 
+    if (dom.mixerPanel && !dom.mixerPanel.hidden) {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        setMixerOpen(false);
+      }
+      return;
+    }
+
     if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
 
     if (isTypingTarget(ev.target)) {
@@ -3364,6 +3885,7 @@
       state.masterVolume = pct / 100;
       dom.masterVolumeVal.textContent = pct + "%";
       voices.forEach(applyVoiceVolume);
+      syncGlobalStatusUI();
       saveUiState();
     });
 
@@ -3384,6 +3906,72 @@
     dom.controlsToggle.addEventListener("click", function () {
       setMixerOpen(!state.mixerOpen);
     });
+
+    if (dom.settingsModalClose) {
+      dom.settingsModalClose.addEventListener("click", function () {
+        setMixerOpen(false);
+      });
+    }
+
+    if (dom.settingsModalDone) {
+      dom.settingsModalDone.addEventListener("click", function () {
+        setMixerOpen(false);
+      });
+    }
+
+    if (dom.mixerPanel) {
+      dom.mixerPanel.addEventListener("click", function (ev) {
+        if (ev && ev.target === dom.mixerPanel) {
+          setMixerOpen(false);
+        }
+      });
+    }
+
+    if (dom.resetMixerBtn) {
+      dom.resetMixerBtn.addEventListener("click", resetMixerToDefaults);
+    }
+
+    (dom.layoutButtons || []).forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var layout = btn.getAttribute("data-layout") || "single";
+        setDesktopLayout(layout);
+      });
+    });
+
+    if (dom.proModeBtn) {
+      dom.proModeBtn.addEventListener("click", function () {
+        setProMode(!state.proMode);
+      });
+    }
+
+    if (dom.proSettingsBtn) {
+      dom.proSettingsBtn.addEventListener("click", function () {
+        setMixerOpen(true);
+      });
+    }
+
+    if (dom.proExitBtn) {
+      dom.proExitBtn.addEventListener("click", function () {
+        setProMode(false);
+      });
+    }
+
+    if (dom.urlBarVisibilityBtn) {
+      dom.urlBarVisibilityBtn.addEventListener("click", function () {
+        setUrlBarVisible(!state.showUrlBar);
+      });
+    }
+
+    if (dom.settingsApiKeyBtn) {
+      dom.settingsApiKeyBtn.addEventListener("click", function () {
+        setMixerOpen(false);
+        openApiKeyModal();
+      });
+    }
+
+    if (dom.resetUiStateBtn) {
+      dom.resetUiStateBtn.addEventListener("click", resetAllUiSettings);
+    }
 
     dom.typeButtons.forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -3646,6 +4234,10 @@
       dom.addCategoryBtn.addEventListener("click", openCreateCategoryModal);
     }
 
+    if (dom.splitAddCategoryBtn) {
+      dom.splitAddCategoryBtn.addEventListener("click", openCreateCategoryModal);
+    }
+
     if (dom.createCategoryForm) {
       dom.createCategoryForm.addEventListener("submit", handleCreateCategorySubmit);
     }
@@ -3716,16 +4308,18 @@
       dom.urlTypeSelect.value = state.urlTargetType;
     }
 
-    setMixerOpen(state.mixerOpen, true);
+    setMixerOpen(false);
     setMobileToolsOpen(state.mobileToolsOpen, true);
     setUrlImportBarOpen(state.urlImportOpen, true);
+    setUrlBarVisible(state.showUrlBar, true);
+    setProMode(state.proMode, true);
 
     setActiveTypeButton(state.selectedType);
     updateTypeCounts();
     renderCategoryChips();
     syncQueueModeToggleUI();
     syncApiKeyUI();
-    renderGrid();
+    setDesktopLayout(state.desktopLayout, true);
     syncGlobalStatusUI();
     syncQueuePanelUI();
     syncUrlImportBarUI();
