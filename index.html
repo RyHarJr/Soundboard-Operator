@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Soundboard Operator — Mode Lokal Offline</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Console Header & Recessed OLED Telemetry -->
+    <header class="console-header">
+      <div class="header-top-row">
+        <div class="brand-block">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title-row">
+              <h1 class="brand-title">Soundboard Operator</h1>
+              <span class="offline-pill" title="Semua file audio tersimpan lokal tanpa koneksi internet">
+                <span class="offline-dot" aria-hidden="true"></span>
+                Mode Lokal
+              </span>
+            </div>
+            <p class="brand-subtitle">Deck audio offline dengan transisi fade in / fade out</p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <input
+            type="file"
+            id="folder-input"
+            webkitdirectory
+            multiple
+            accept="audio/*"
+            hidden
+          >
+          <button type="button" id="load-folder-btn" class="btn-hardware" title="Muat folder sound lokal tambahan dari perangkat">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span>Muat Folder</span>
+          </button>
+
+          <button
+            type="button"
+            id="controls-toggle"
+            class="btn-hardware btn-controls-toggle"
+            aria-expanded="false"
+            aria-controls="mixer-panel"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" y1="21" x2="4" y2="14"></line>
+              <line x1="4" y1="10" x2="4" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12" y2="3"></line>
+              <line x1="20" y1="21" x2="20" y2="16"></line>
+              <line x1="20" y1="12" x2="20" y2="3"></line>
+              <line x1="1" y1="14" x2="7" y2="14"></line>
+              <line x1="9" y1="8" x2="15" y2="8"></line>
+              <line x1="17" y1="16" x2="23" y2="16"></line>
+            </svg>
+            <span>Kontrol</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Recessed OLED Telemetry Strip -->
+      <div id="oled-display" class="oled-strip" data-state="ready" aria-live="polite">
+        <div class="oled-left">
+          <span class="oled-led" aria-hidden="true"></span>
+          <span id="oled-status-label" class="oled-status">SIAP</span>
+          <span class="oled-divider" aria-hidden="true">/</span>
+          <span id="oled-cue-text" class="oled-cue">Tekan tombol pad atau Spasi untuk test audio</span>
+        </div>
+        <div class="oled-right">
+          <span id="oled-active-count" class="oled-counter">0 AKTIF</span>
+          <span id="oled-fade-info" class="oled-fade-meta">IN 0.3s · OUT 0.8s</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Audio Controls / Mixer Strip -->
+    <section id="mixer-panel" class="mixer-panel" aria-label="Kontrol Volume dan Fade">
+      <div class="mixer-grid">
+        <div class="mixer-control">
+          <div class="mixer-label-row">
+            <label for="master-volume">Volume Master</label>
+            <output id="master-volume-val" for="master-volume" class="mixer-readout">85%</output>
+          </div>
+          <input type="range" id="master-volume" min="0" max="100" step="1" value="85">
+        </div>
+
+        <div class="mixer-control">
+          <div class="mixer-label-row">
+            <label for="fade-in-ms">Fade Masuk (In)</label>
+            <output id="fade-in-val" for="fade-in-ms" class="mixer-readout">0.3s</output>
+          </div>
+          <input type="range" id="fade-in-ms" min="0" max="2000" step="50" value="300">
+        </div>
+
+        <div class="mixer-control">
+          <div class="mixer-label-row">
+            <label for="fade-out-ms">Fade Keluar (Out)</label>
+            <output id="fade-out-val" for="fade-out-ms" class="mixer-readout">0.8s</output>
+          </div>
+          <input type="range" id="fade-out-ms" min="100" max="3000" step="50" value="800">
+        </div>
+      </div>
+    </section>
+
+    <!-- Filter & Search Toolbar -->
+    <section class="toolbar" aria-label="Filter dan Pencarian Sound">
+      <div class="toolbar-top">
+        <div class="segmented-group" role="group" aria-label="Filter Jenis Soundboard">
+          <button type="button" class="seg-btn is-active" data-type="all">
+            <span>Semua Jenis</span>
+            <span id="count-all" class="seg-count">0</span>
+          </button>
+          <button type="button" class="seg-btn" data-type="efek">
+            <span class="type-dot type-dot-efek" aria-hidden="true"></span>
+            <span>Efek</span>
+            <span id="count-efek" class="seg-count">0</span>
+          </button>
+          <button type="button" class="seg-btn" data-type="sound">
+            <span class="type-dot type-dot-sound" aria-hidden="true"></span>
+            <span>Sound</span>
+            <span id="count-sound" class="seg-count">0</span>
+          </button>
+        </div>
+
+        <div class="search-box">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="search"
+            id="search-input"
+            placeholder="Cari nama sound, kategori, atau tombol..."
+            autocomplete="off"
+            aria-label="Cari nama sound, kategori, atau tombol"
+          >
+          <button type="button" id="search-clear-btn" class="search-clear" hidden aria-label="Hapus pencarian">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="category-bar">
+        <span class="category-bar-label">Kategori:</span>
+        <div id="category-rail" class="category-rail" role="group" aria-label="Filter Kategori"></div>
+      </div>
+    </section>
+
+    <!-- Main Soundboard Grid -->
+    <main class="desk-main">
+      <!-- Universal Queue Control Bar -->
+      <section id="queue-panel" class="queue-panel" hidden aria-label="Antrian Sound">
+        <div class="queue-bar-info">
+          <div class="queue-icon-box" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15V6"></path>
+              <path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"></path>
+              <path d="M12 12H3"></path>
+              <path d="M16 6H3"></path>
+              <path d="M12 18H3"></path>
+            </svg>
+          </div>
+          <div class="queue-text">
+            <h2 id="queue-title" class="queue-title">Antrian Sound</h2>
+            <p id="queue-subtitle" class="queue-subtitle">0 lagu dalam antrian</p>
+          </div>
+        </div>
+
+        <div class="queue-controls">
+          <button type="button" id="queue-play-btn" class="queue-btn queue-btn-primary">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span id="queue-play-label">Mulai Antrian</span>
+          </button>
+
+          <div class="queue-step-group">
+            <button type="button" id="queue-prev-btn" class="queue-btn queue-btn-icon" aria-label="Lagu sebelumnya" title="Lagu sebelumnya">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="19 20 9 12 19 4 19 20"></polygon>
+                <line x1="5" y1="19" x2="5" y2="5"></line>
+              </svg>
+            </button>
+            <button type="button" id="queue-next-btn" class="queue-btn queue-btn-icon" aria-label="Lagu berikutnya" title="Lagu berikutnya">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="5 4 15 12 5 20 5 4"></polygon>
+                <line x1="19" y1="5" x2="19" y2="19"></line>
+              </svg>
+            </button>
+          </div>
+
+          <button type="button" id="queue-loop-btn" class="queue-btn queue-btn-toggle is-active" aria-pressed="true" title="Ulang antrian otomatis dari awal setelah lagu terakhir">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="17 1 21 5 17 9"></polyline>
+              <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+              <polyline points="7 23 3 19 7 15"></polyline>
+              <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+            </svg>
+            <span>Ulang Antrian</span>
+          </button>
+
+          <button type="button" id="queue-view-btn" class="queue-btn queue-btn-view" title="Ubah tampilan antara Mode Daftar Antrian dan Mode Grid">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="8" y1="6" x2="21" y2="6"></line>
+              <line x1="8" y1="12" x2="21" y2="12"></line>
+              <line x1="8" y1="18" x2="21" y2="18"></line>
+              <line x1="3" y1="6" x2="3.01" y2="6"></line>
+              <line x1="3" y1="12" x2="3.01" y2="12"></line>
+              <line x1="3" y1="18" x2="3.01" y2="18"></line>
+            </svg>
+            <span id="queue-view-label">Mode Grid</span>
+          </button>
+
+          <button type="button" id="queue-open-btn" class="queue-btn queue-btn-open" hidden>
+            <span id="queue-open-label">Buka Antrian</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="url-import-bar" class="url-import-bar" aria-label="Unduh audio dari URL YouTube atau TikTok">
+        <div class="url-import-header">
+          <div class="url-import-title-group">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+            <span class="url-import-title">Tambah dari URL</span>
+            <span id="url-target-label" class="url-target-label">Ke kategori: Award</span>
+          </div>
+          <span id="helper-status-pill" class="helper-status-pill is-checking" title="Status helper lokal (127.0.0.1:3456)">
+            <span class="helper-status-dot" aria-hidden="true"></span>
+            <span id="helper-status-text">Memeriksa helper...</span>
+          </span>
+        </div>
+
+        <form id="url-import-form" class="url-import-form" novalidate>
+          <div class="url-field-grow">
+            <input
+              type="url"
+              id="url-input"
+              class="url-input"
+              placeholder="Tempel link YouTube atau TikTok..."
+              autocomplete="off"
+              aria-label="URL YouTube atau TikTok"
+            />
+          </div>
+
+          <input
+            type="text"
+            id="url-name-input"
+            class="url-input url-name-input"
+            placeholder="Nama sound (opsional)"
+            maxlength="64"
+            autocomplete="off"
+            aria-label="Nama sound opsional"
+          />
+
+          <div id="url-category-field" class="hw-select hw-select-category" hidden>
+            <select id="url-category-select" class="hw-select-native" tabindex="-1" aria-hidden="true"></select>
+            <button
+              type="button"
+              id="url-category-trigger"
+              class="hw-select-trigger"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-controls="url-category-menu"
+              aria-label="Pilih kategori tujuan"
+            >
+              <svg class="hw-select-leading" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+              </svg>
+              <span id="url-category-value" class="hw-select-value">Vibes Song</span>
+              <svg class="hw-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div id="url-category-menu" class="hw-select-menu" role="listbox" aria-label="Daftar kategori" hidden></div>
+          </div>
+
+          <div id="url-type-field" class="hw-select hw-select-type">
+            <select id="url-type-select" class="hw-select-native" tabindex="-1" aria-hidden="true">
+              <option value="sound">Sound</option>
+              <option value="efek">Efek</option>
+            </select>
+            <button
+              type="button"
+              id="url-type-trigger"
+              class="hw-select-trigger"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-controls="url-type-menu"
+              aria-label="Pilih jenis audio"
+            >
+              <svg class="hw-select-leading" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 18V5l12-2v13" />
+                <circle cx="6" cy="18" r="3" />
+                <circle cx="18" cy="16" r="3" />
+              </svg>
+              <span id="url-type-value" class="hw-select-value">Sound</span>
+              <svg class="hw-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div id="url-type-menu" class="hw-select-menu" role="listbox" aria-label="Jenis audio" hidden></div>
+          </div>
+
+          <button type="submit" id="url-submit-btn" class="url-submit-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span id="url-submit-label">Unduh &amp; Masuk Kategori</span>
+          </button>
+        </form>
+
+        <div id="url-inline-alert" class="inline-alert" role="alert" hidden>
+          <svg class="inline-alert-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+          <span id="url-inline-alert-text" class="inline-alert-text"></span>
+        </div>
+      </section>
+
+      <div id="sound-grid" class="sound-grid" aria-live="polite"></div>
+
+      <div id="empty-state" class="empty-state" hidden>
+        <div class="empty-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </div>
+        <h2 id="empty-title" class="empty-title">Tidak ada sound yang cocok</h2>
+        <p id="empty-desc" class="empty-desc">Ubah kata kunci pencarian atau pilih kategori lain untuk menampilkan pad sound.</p>
+        <button type="button" id="reset-filter-btn" class="btn-hardware">Reset Filter</button>
+      </div>
+    </main>
+  </div>
+
+  <!-- Sticky Bottom Master Spacebar Dock -->
+  <div class="master-dock">
+    <div class="master-dock-inner">
+      <button type="button" id="space-master-btn" class="space-master-btn" data-mode="idle">
+        <span class="space-led" aria-hidden="true"></span>
+        <span class="space-keycap">SPASI</span>
+        <span class="space-copy">
+          <strong id="space-btn-title" class="space-btn-title">Test Audio</strong>
+          <span id="space-btn-sub" class="space-btn-sub">Tekan Spasi saat diam untuk cek speaker</span>
+        </span>
+      </button>
+
+      <div class="keyboard-legend" aria-hidden="true">
+        <span class="legend-label">Shortcut:</span>
+        <kbd>Tombol di Pad</kbd>
+        <span class="legend-text">langsung play</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="sounds-config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
+
