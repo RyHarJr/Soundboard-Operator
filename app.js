@@ -3,6 +3,8 @@
 
   var ALL_QUEUE_KEY = "__all__";
   var LOCAL_HELPER_ORIGIN = "http://127.0.0.1:3456";
+  var STORAGE_API_KEY = "soundboard_ryhar_api_key";
+  var STORAGE_API_PROMPTED = "soundboard_api_key_prompted";
   var SUPPORTED_AUDIO_RE = /\.(wav|mp3|ogg|m4a|flac|webm|aac)$/i;
   var HOTKEY_POOL = [
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
@@ -39,11 +41,13 @@
     queueLabels: {},
     viewModes: {},
     queueLoop: true,
+    queueModeEnabled: false,
     queueActive: false,
     queueKey: null,
     queueCurrentId: null,
     helperOnline: false,
-    isDownloading: false
+    isDownloading: false,
+    apiKey: ""
   };
 
   var dom = {
@@ -69,6 +73,7 @@
     searchInput: document.getElementById("search-input"),
     searchClearBtn: document.getElementById("search-clear-btn"),
     categoryRail: document.getElementById("category-rail"),
+    queueModeBtn: document.getElementById("queue-mode-btn"),
     queuePanel: document.getElementById("queue-panel"),
     queueTitle: document.getElementById("queue-title"),
     queueSubtitle: document.getElementById("queue-subtitle"),
@@ -102,6 +107,18 @@
     urlSubmitLabel: document.getElementById("url-submit-label"),
     urlInlineAlert: document.getElementById("url-inline-alert"),
     urlInlineAlertText: document.getElementById("url-inline-alert-text"),
+    apiKeyOpenBtn: document.getElementById("api-key-open-btn"),
+    apiKeyPillText: document.getElementById("api-key-pill-text"),
+    apiKeyModal: document.getElementById("api-key-modal"),
+    apiKeyModalClose: document.getElementById("api-key-modal-close"),
+    apiKeyForm: document.getElementById("api-key-form"),
+    apiKeyInput: document.getElementById("api-key-input"),
+    apiKeyToggleVis: document.getElementById("api-key-toggle-vis"),
+    apiKeyInlineAlert: document.getElementById("api-key-inline-alert"),
+    apiKeyInlineAlertText: document.getElementById("api-key-inline-alert-text"),
+    apiKeyClearBtn: document.getElementById("api-key-clear-btn"),
+    apiKeySkipBtn: document.getElementById("api-key-skip-btn"),
+    apiKeySaveBtn: document.getElementById("api-key-save-btn"),
     soundGrid: document.getElementById("sound-grid"),
     emptyState: document.getElementById("empty-state"),
     emptyTitle: document.getElementById("empty-title"),
@@ -351,6 +368,7 @@
   }
 
   function getViewMode(qKey) {
+    if (!state.queueModeEnabled) return "grid";
     if (state.viewModes[qKey]) return state.viewModes[qKey];
     return qKey === ALL_QUEUE_KEY ? "grid" : "queue";
   }
@@ -859,7 +877,7 @@
       return;
     }
 
-    if (inQueueView || (state.queueActive && state.queueKey === viewKey)) {
+    if (state.queueModeEnabled && (inQueueView || (state.queueActive && state.queueKey === viewKey))) {
       playQueueSound(sound, viewKey);
       return;
     }
@@ -1141,6 +1159,17 @@
   // =========================================
   // Filtering & Rendering
   // =========================================
+  function compareCategoryNames(a, b) {
+    var al = String(a || "").toLowerCase();
+    var bl = String(b || "").toLowerCase();
+    if (al === bl) return 0;
+    if (al === "others") return 1;
+    if (bl === "others") return -1;
+    if (al === "games") return -1;
+    if (bl === "games") return 1;
+    return a.localeCompare(b, "id");
+  }
+
   function getOrderedCategories() {
     var catCounts = new Map();
     state.sounds.forEach(function (s) {
@@ -1149,23 +1178,30 @@
       }
     });
 
+    var soundOnlyCategories = new Set();
+    var efekCategories = new Set();
+    state.sounds.forEach(function (s) {
+      var k = String(s.category || "").toLowerCase();
+      if (!k) return;
+      if (s.type === "efek") efekCategories.add(k);
+      else soundOnlyCategories.add(k);
+    });
+
     var existingLower = new Set();
     catCounts.forEach(function (_count, name) {
       existingLower.add(String(name).toLowerCase());
     });
     (state.configuredCategories || []).forEach(function (catName) {
       var key = String(catName || "").toLowerCase();
-      if (key && !existingLower.has(key)) {
-        existingLower.add(key);
-        catCounts.set(catName, 0);
+      if (!key || existingLower.has(key)) return;
+      if (state.selectedType === "efek" && (key === "backsound" || (soundOnlyCategories.has(key) && !efekCategories.has(key)))) {
+        return;
       }
+      existingLower.add(key);
+      catCounts.set(catName, 0);
     });
 
-    var names = Array.from(catCounts.keys()).sort(function (a, b) {
-      if (a.toLowerCase() === "games") return -1;
-      if (b.toLowerCase() === "games") return 1;
-      return a.localeCompare(b, "id");
-    });
+    var names = Array.from(catCounts.keys()).sort(compareCategoryNames);
 
     return { catCounts: catCounts, names: names };
   }
@@ -1541,9 +1577,47 @@
     return row;
   }
 
+  function syncQueueModeToggleUI() {
+    if (!dom.queueModeBtn) return;
+    var active = Boolean(state.queueModeEnabled);
+    dom.queueModeBtn.classList.toggle("is-active", active);
+    dom.queueModeBtn.setAttribute("aria-checked", active ? "true" : "false");
+    dom.queueModeBtn.title = active
+      ? "Mode Antrian aktif (klik untuk mematikan & sembunyikan bar antrian)"
+      : "Aktifkan Mode Antrian untuk memutar urutan lagu otomatis & menampilkan bar antrian";
+  }
+
+  function setQueueModeEnabled(enabled) {
+    var next = Boolean(enabled);
+    if (state.queueModeEnabled === next) return;
+    state.queueModeEnabled = next;
+
+    if (!next) {
+      state.queueActive = false;
+      state.queueKey = null;
+      state.queueCurrentId = null;
+      voices.forEach(function (v) {
+        if (v.isQueueVoice) {
+          v.isQueueVoice = false;
+          v.queueKey = null;
+          if (!v.loop) {
+            v.preloadedAudio = null;
+            v.preloadedForSoundId = null;
+          }
+          syncPadVisuals(v.soundId);
+        }
+      });
+    }
+
+    syncQueueModeToggleUI();
+    renderGrid();
+    syncGlobalStatusUI();
+    syncQueuePanelUI();
+  }
+
   function syncQueuePanelUI() {
     if (!dom.queuePanel) return;
-    if (state.sounds.length === 0) {
+    if (state.sounds.length === 0 || (!state.queueModeEnabled && !state.queueActive)) {
       dom.queuePanel.hidden = true;
       return;
     }
@@ -1761,11 +1835,13 @@
 
   function populateUrlCategoryOptions() {
     if (!dom.urlCategorySelect) return;
+    var isEfekContext = state.selectedType === "efek" || (dom.urlTypeSelect && dom.urlTypeSelect.value === "efek");
     var existingNames = [];
     var seen = new Set();
     state.sounds.forEach(function (s) {
       var cat = formatCategoryLabel(s.category || "Umum");
       var key = cat.toLowerCase();
+      if (isEfekContext && key === "backsound") return;
       if (!seen.has(key)) {
         seen.add(key);
         existingNames.push(cat);
@@ -1775,20 +1851,17 @@
     (state.configuredCategories || []).forEach(function (catName) {
       var cat = formatCategoryLabel(catName);
       var key = cat.toLowerCase();
+      if (isEfekContext && key === "backsound") return;
       if (key && !seen.has(key)) {
         seen.add(key);
         existingNames.push(cat);
       }
     });
 
-    existingNames.sort(function (a, b) {
-      if (a.toLowerCase() === "games") return -1;
-      if (b.toLowerCase() === "games") return 1;
-      return a.localeCompare(b, "id");
-    });
+    existingNames.sort(compareCategoryNames);
 
     if (existingNames.length === 0) {
-      existingNames.push("Vibes Song");
+      existingNames.push(isEfekContext ? "Efek Acara" : "Vibes Song");
     }
 
     var prevVal = dom.urlCategorySelect.value;
@@ -1802,8 +1875,12 @@
 
     if (prevVal && existingNames.indexOf(prevVal) !== -1) {
       dom.urlCategorySelect.value = prevVal;
-    } else if (existingNames.indexOf("Vibes Song") !== -1) {
+    } else if (isEfekContext && existingNames.indexOf("Efek Acara") !== -1) {
+      dom.urlCategorySelect.value = "Efek Acara";
+    } else if (!isEfekContext && existingNames.indexOf("Vibes Song") !== -1) {
       dom.urlCategorySelect.value = "Vibes Song";
+    } else if (existingNames.length > 0) {
+      dom.urlCategorySelect.value = existingNames[0];
     }
   }
 
@@ -2042,9 +2119,122 @@
     return newSound;
   }
 
+  function readStorage(key) {
+    try {
+      return window.localStorage ? String(window.localStorage.getItem(key) || "") : "";
+    } catch (_err) {
+      return "";
+    }
+  }
+
+  function writeStorage(key, val) {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem(key, String(val));
+      }
+    } catch (_err) {
+      // Ignore storage quota / privacy mode errors
+    }
+  }
+
+  function removeStorage(key) {
+    try {
+      if (window.localStorage) {
+        window.localStorage.removeItem(key);
+      }
+    } catch (_err) {
+      // Ignore storage errors
+    }
+  }
+
+  function syncApiKeyUI() {
+    var hasKey = Boolean(state.apiKey && state.apiKey.trim());
+    if (dom.apiKeyOpenBtn && dom.apiKeyPillText) {
+      dom.apiKeyOpenBtn.classList.toggle("is-configured", hasKey);
+      dom.apiKeyOpenBtn.classList.toggle("is-missing", !hasKey);
+      dom.apiKeyPillText.textContent = hasKey ? "API Key siap" : "API Key belum diatur";
+    }
+    if (dom.apiKeyClearBtn) {
+      dom.apiKeyClearBtn.hidden = !hasKey;
+    }
+  }
+
+  function showApiKeyInlineAlert(message) {
+    if (!dom.apiKeyInlineAlert || !dom.apiKeyInlineAlertText) return;
+    dom.apiKeyInlineAlertText.textContent = message;
+    dom.apiKeyInlineAlert.hidden = false;
+  }
+
+  function clearApiKeyInlineAlert() {
+    if (!dom.apiKeyInlineAlert || !dom.apiKeyInlineAlertText) return;
+    dom.apiKeyInlineAlert.hidden = true;
+    dom.apiKeyInlineAlertText.textContent = "";
+  }
+
+  function openApiKeyModal() {
+    if (!dom.apiKeyModal) return;
+    clearApiKeyInlineAlert();
+    if (dom.apiKeyInput) {
+      dom.apiKeyInput.value = state.apiKey || "";
+      dom.apiKeyInput.type = "password";
+    }
+    syncApiKeyUI();
+    dom.apiKeyModal.hidden = false;
+    if (dom.apiKeyInput && typeof dom.apiKeyInput.focus === "function") {
+      dom.apiKeyInput.focus();
+    }
+  }
+
+  function closeApiKeyModal(markPrompted) {
+    if (!dom.apiKeyModal) return;
+    dom.apiKeyModal.hidden = true;
+    clearApiKeyInlineAlert();
+    if (markPrompted) {
+      writeStorage(STORAGE_API_PROMPTED, "1");
+    }
+  }
+
+  function handleApiKeySubmit(ev) {
+    ev.preventDefault();
+    var entered = dom.apiKeyInput ? dom.apiKeyInput.value.trim() : "";
+    if (!entered) {
+      showApiKeyInlineAlert("API Key tidak boleh kosong.");
+      if (dom.apiKeyInput && typeof dom.apiKeyInput.focus === "function") {
+        dom.apiKeyInput.focus();
+      }
+      return;
+    }
+
+    state.apiKey = entered;
+    writeStorage(STORAGE_API_KEY, entered);
+    writeStorage(STORAGE_API_PROMPTED, "1");
+    syncApiKeyUI();
+    closeApiKeyModal(true);
+    clearUrlInlineAlert();
+    showToast("success", "API Key disimpan di localStorage browser.");
+  }
+
+  function handleApiKeyClear() {
+    state.apiKey = "";
+    removeStorage(STORAGE_API_KEY);
+    writeStorage(STORAGE_API_PROMPTED, "1");
+    if (dom.apiKeyInput) {
+      dom.apiKeyInput.value = "";
+    }
+    syncApiKeyUI();
+    closeApiKeyModal(true);
+    showToast("info", "API Key dihapus dari browser.");
+  }
+
   function handleUrlDownloadSubmit(ev) {
     ev.preventDefault();
     if (state.isDownloading) return;
+
+    if (!state.apiKey) {
+      showUrlInlineAlert("Masukkan API Key Ryhar terlebih dahulu sebelum mengunduh.");
+      openApiKeyModal();
+      return;
+    }
 
     var rawUrl = dom.urlInput ? dom.urlInput.value.trim() : "";
     if (!rawUrl) {
@@ -2082,7 +2272,10 @@
       }
       return window.fetch(LOCAL_HELPER_ORIGIN + "/api/download", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-apikey": state.apiKey
+        },
         body: JSON.stringify({
           url: rawUrl,
           category: targetCategory,
@@ -2256,6 +2449,14 @@
   }
 
   function handleKeyDown(ev) {
+    if (dom.apiKeyModal && !dom.apiKeyModal.hidden) {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeApiKeyModal(true);
+      }
+      return;
+    }
+
     if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
 
     if (isTypingTarget(ev.target)) {
@@ -2466,11 +2667,62 @@
       closeAllHardwareSelects(null);
     });
 
+    if (dom.queueModeBtn) {
+      dom.queueModeBtn.addEventListener("click", function () {
+        setQueueModeEnabled(!state.queueModeEnabled);
+      });
+    }
+
+    if (dom.apiKeyOpenBtn) {
+      dom.apiKeyOpenBtn.addEventListener("click", openApiKeyModal);
+    }
+
+    if (dom.apiKeyForm) {
+      dom.apiKeyForm.addEventListener("submit", handleApiKeySubmit);
+    }
+
+    if (dom.apiKeyInput) {
+      dom.apiKeyInput.addEventListener("input", function () {
+        clearApiKeyInlineAlert();
+      });
+    }
+
+    if (dom.apiKeyModalClose) {
+      dom.apiKeyModalClose.addEventListener("click", function () {
+        closeApiKeyModal(true);
+      });
+    }
+
+    if (dom.apiKeySkipBtn) {
+      dom.apiKeySkipBtn.addEventListener("click", function () {
+        closeApiKeyModal(true);
+      });
+    }
+
+    if (dom.apiKeyClearBtn) {
+      dom.apiKeyClearBtn.addEventListener("click", handleApiKeyClear);
+    }
+
+    if (dom.apiKeyToggleVis && dom.apiKeyInput) {
+      dom.apiKeyToggleVis.addEventListener("click", function () {
+        dom.apiKeyInput.type = dom.apiKeyInput.type === "password" ? "text" : "password";
+      });
+    }
+
+    if (dom.apiKeyModal) {
+      dom.apiKeyModal.addEventListener("click", function (ev) {
+        if (ev && ev.target === dom.apiKeyModal) {
+          closeApiKeyModal(true);
+        }
+      });
+    }
+
     document.addEventListener("keydown", handleKeyDown);
   }
 
   function init() {
     state.sounds = normalizeSoundEntries(rawConfig.sounds);
+    state.apiKey = readStorage(STORAGE_API_KEY).trim();
     rebuildQueues();
 
     var volPct = Math.round(state.masterVolume * 100);
@@ -2486,12 +2738,18 @@
     setActiveTypeButton("all");
     updateTypeCounts();
     renderCategoryChips();
+    syncQueueModeToggleUI();
+    syncApiKeyUI();
     renderGrid();
     syncGlobalStatusUI();
     syncQueuePanelUI();
     syncUrlImportBarUI();
     bindEvents();
     checkHelperHealth();
+
+    if (!state.apiKey && !readStorage(STORAGE_API_PROMPTED) && dom.apiKeyModal) {
+      openApiKeyModal();
+    }
   }
 
   init();

@@ -164,6 +164,96 @@ window.SOUNDBOARD_CONFIG = {
       "type": "sound",
       "category": "Games Song",
       "key": "F"
+    },
+    {
+      "path": "sounds/sound/games-song/gabriela/Gabriela.mp3",
+      "type": "sound",
+      "category": "Games Song",
+      "key": "G"
+    },
+    {
+      "path": "sounds/efek/efek-acara/tepuk-tangan/Tepuk Tangan.mp3",
+      "type": "efek",
+      "category": "Efek Acara",
+      "key": "H"
+    },
+    {
+      "path": "sounds/efek/efek-acara/drum-roll/Drum Roll.mp3",
+      "type": "efek",
+      "category": "Efek Acara",
+      "key": "J"
+    },
+    {
+      "path": "sounds/efek/efek-acara/tadaa-fanfare/Tadaa Fanfare.mp3",
+      "type": "efek",
+      "category": "Efek Acara",
+      "key": "K"
+    },
+    {
+      "path": "sounds/efek/efek-acara/bel-pengumuman/Bel Pengumuman.mp3",
+      "type": "efek",
+      "category": "Efek Acara",
+      "key": "L"
+    },
+    {
+      "path": "sounds/efek/efek-games/jawaban-benar/Jawaban Benar.mp3",
+      "type": "efek",
+      "category": "Efek Games",
+      "key": "Z"
+    },
+    {
+      "path": "sounds/efek/efek-games/jawaban-salah/Jawaban Salah.mp3",
+      "type": "efek",
+      "category": "Efek Games",
+      "key": "X"
+    },
+    {
+      "path": "sounds/efek/efek-games/countdown-3-2-1/Countdown 3-2-1.mp3",
+      "type": "efek",
+      "category": "Efek Games",
+      "key": "C"
+    },
+    {
+      "path": "sounds/efek/efek-games/airhorn-hype/Airhorn Hype.mp3",
+      "type": "efek",
+      "category": "Efek Games",
+      "key": "V"
+    },
+    {
+      "path": "sounds/efek/efek-reaksi/ba-dum-tss/Ba Dum Tss.mp3",
+      "type": "efek",
+      "category": "Efek Reaksi",
+      "key": "B"
+    },
+    {
+      "path": "sounds/efek/efek-reaksi/wah-wah-gagal/Wah Wah Gagal.mp3",
+      "type": "efek",
+      "category": "Efek Reaksi",
+      "key": "N"
+    },
+    {
+      "path": "sounds/efek/efek-reaksi/jangkrik-krik-krik/Jangkrik Krik Krik.mp3",
+      "type": "efek",
+      "category": "Efek Reaksi",
+      "key": "M"
+    },
+    {
+      "path": "sounds/efek/efek-reaksi/vine-boom/Vine Boom.mp3",
+      "type": "efek",
+      "category": "Efek Reaksi",
+      "key": ""
+    },
+    {
+      "path": "sounds/sound/games-song/jung-kook-seven-lyrics-ft-latto/Jung Kook (정국) - Seven (Lyrics) ft. Latto.mp3",
+      "type": "sound",
+      "category": "Games Song",
+      "key": ""
+    },
+    {
+      "path": "sounds/efek/efek-acara/hihu/Hihu.mp3",
+      "type": "efek",
+      "category": "Efek Acara",
+      "key": ""
     }
   ]
 };

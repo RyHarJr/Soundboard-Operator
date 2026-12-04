@@ -14,7 +14,7 @@ const vm = require("vm");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.PORT) || 3456;
 const API_BASE = "https://api.ryhar.my.id";
-const API_KEY = process.env.RYHAR_API_KEY || "RyAPI";
+const ENV_API_KEY = String(process.env.RYHAR_API_KEY || "").trim();
 const ROOT_DIR = __dirname;
 const CONFIG_PATH = path.join(ROOT_DIR, "sounds-config.js");
 const SOUNDS_DIR = path.join(ROOT_DIR, "sounds");
@@ -317,6 +317,14 @@ async function handleApiDownload(req, res) {
 
   const soundType = body.type === "efek" ? "efek" : "sound";
   const customName = String(body.customName || "").trim();
+  const apiKey = String(req.headers["x-apikey"] || body.apiKey || ENV_API_KEY || "").trim();
+
+  if (!apiKey) {
+    return sendJson(res, 401, {
+      ok: false,
+      error: "API Key belum diatur. Masukkan API Key Ryhar di pengaturan.",
+    });
+  }
 
   try {
     let audioDownloadUrl = "";
@@ -325,7 +333,7 @@ async function handleApiDownload(req, res) {
     if (detected.platform === "youtube") {
       const apiUrl = `${API_BASE}/downloader/youtube-audio?url=${encodeURIComponent(detected.url)}&quality=high`;
       const json = await fetchJsonWithTimeout(apiUrl, {
-        headers: { "x-apikey": API_KEY },
+        headers: { "x-apikey": apiKey },
       });
       const data = json.data || json.result || {};
       audioDownloadUrl = data.link || data.url || "";
@@ -333,7 +341,7 @@ async function handleApiDownload(req, res) {
     } else {
       const apiUrl = `${API_BASE}/downloader/tiktok?url=${encodeURIComponent(detected.url)}`;
       const json = await fetchJsonWithTimeout(apiUrl, {
-        headers: { "x-apikey": API_KEY },
+        headers: { "x-apikey": apiKey },
       });
       const data = json.data || json.result || {};
       audioDownloadUrl =
@@ -496,5 +504,5 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`Soundboard Downloader aktif di http://${HOST}:${PORT}`);
-  console.log(`API key Ryhar siap (${API_KEY === "RyAPI" ? "default RyAPI" : "custom env"}).`);
+  console.log("API key Ryhar diterima dari browser (localStorage) atau env RYHAR_API_KEY.");
 });

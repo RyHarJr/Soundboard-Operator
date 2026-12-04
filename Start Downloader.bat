@@ -1,7 +1,6 @@
 @echo off
 title Soundboard Operator - URL Downloader Helper
 cd /d "%~dp0"
-set RYHAR_API_KEY=RyAPI
 echo ====================================================
 echo   Soundboard Operator - YouTube ^& TikTok Downloader
 echo ====================================================
