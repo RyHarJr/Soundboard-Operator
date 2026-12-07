@@ -1,0 +1,19 @@
+{
+  "name": "Soundboard Operator",
+  "short_name": "Soundboard",
+  "description": "Deck audio offline & lokal dengan transisi fade in / fade out",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#E7E6E0",
+  "theme_color": "#181B20",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
+

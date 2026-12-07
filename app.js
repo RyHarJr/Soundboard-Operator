@@ -62,6 +62,8 @@
     urlImportOpen: false,
     showUrlBar: true,
     proMode: false,
+    keepScreenAwake: true,
+    backgroundMode: true,
     desktopLayout: "single",
     splitPaneCategories: ["", "", "", ""],
     urlTargetCategory: "",
@@ -100,6 +102,13 @@
     settingsSplitConfig: document.getElementById("settings-split-config"),
     proModeBtn: document.getElementById("pro-mode-btn"),
     urlBarVisibilityBtn: document.getElementById("url-bar-visibility-btn"),
+    awakePill: document.getElementById("awake-pill"),
+    wakeLockBtn: document.getElementById("wake-lock-btn"),
+    wakeLockStatusDesc: document.getElementById("wake-lock-status-desc"),
+    bgModeBtn: document.getElementById("bg-mode-btn"),
+    bgModeStatusDesc: document.getElementById("bg-mode-status-desc"),
+    pwaInstallRow: document.getElementById("pwa-install-row"),
+    pwaInstallBtn: document.getElementById("pwa-install-btn"),
     settingsApiKeyStatus: document.getElementById("settings-apikey-status"),
     settingsApiKeyBtn: document.getElementById("settings-apikey-btn"),
     resetUiStateBtn: document.getElementById("reset-ui-state-btn"),
@@ -223,6 +232,13 @@
   var voices = new Map();
   var voiceSeq = 0;
   var rafId = null;
+  var bgTickTimerId = null;
+  var wakeLockSentinel = null;
+  var silentKeepAliveUrl = null;
+  var keepAliveAudio = null;
+  var keepAlivePlaying = false;
+  var deferredInstallPrompt = null;
+  var hasUserGesture = false;
   var toastQueue = [];
   var activeToastCount = 0;
 
@@ -398,9 +414,45 @@
     }
   }
 
+  function stopTickLoop() {
+    if (rafId !== null) {
+      window.cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    if (bgTickTimerId !== null) {
+      window.clearInterval(bgTickTimerId);
+      bgTickTimerId = null;
+    }
+  }
+
   function ensureLoopRunning() {
-    if (rafId === null && voices.size > 0) {
-      rafId = window.requestAnimationFrame(tickVoices);
+    if (voices.size === 0) {
+      stopTickLoop();
+      return;
+    }
+
+    if (typeof document !== "undefined" && document.hidden) {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (bgTickTimerId === null) {
+        bgTickTimerId = window.setInterval(function () {
+          tickVoices(performance.now());
+        }, 80);
+      }
+      return;
+    }
+
+    if (bgTickTimerId !== null) {
+      window.clearInterval(bgTickTimerId);
+      bgTickTimerId = null;
+    }
+    if (rafId === null) {
+      rafId = window.requestAnimationFrame(function (ts) {
+        rafId = null;
+        tickVoices(ts);
+      });
     }
   }
 
@@ -702,7 +754,6 @@
   }
 
   function tickVoices(now) {
-    rafId = null;
     var toDestroy = [];
 
     voices.forEach(function (voice) {
@@ -766,8 +817,9 @@
     }
 
     if (voices.size > 0) {
-      rafId = window.requestAnimationFrame(tickVoices);
+      ensureLoopRunning();
     } else {
+      stopTickLoop();
       syncAllPadMetersReset();
       syncGlobalStatusUI();
     }
@@ -1262,6 +1314,7 @@
 
     dom.oledActiveCount.textContent = activeCount + " AKTIF";
     dom.oledFadeInfo.textContent = "VOL " + Math.round(state.masterVolume * 100) + "% · IN " + formatSeconds(state.fadeInMs) + " · OUT " + formatSeconds(state.fadeOutMs);
+    syncMediaSession();
 
     if (activeCount === 0) {
       dom.oledDisplay.setAttribute("data-state", "ready");
@@ -1991,6 +2044,292 @@
     if (!skipSave) {
       saveUiState();
     }
+  }
+
+  function isWakeLockSupported() {
+    return Boolean(typeof navigator !== "undefined" && navigator.wakeLock && typeof navigator.wakeLock.request === "function");
+  }
+
+  function syncWakeLockUI() {
+    var enabled = Boolean(state.keepScreenAwake);
+    if (dom.wakeLockBtn) {
+      dom.wakeLockBtn.classList.toggle("is-active", enabled);
+      dom.wakeLockBtn.setAttribute("aria-checked", enabled ? "true" : "false");
+    }
+
+    var isActive = Boolean(wakeLockSentinel && !wakeLockSentinel.released);
+    if (dom.awakePill) {
+      dom.awakePill.hidden = !isActive;
+    }
+
+    if (dom.wakeLockStatusDesc) {
+      if (!enabled) {
+        dom.wakeLockStatusDesc.textContent = "Mati — layar mengikuti pengaturan hemat daya perangkat";
+      } else if (!isWakeLockSupported()) {
+        dom.wakeLockStatusDesc.textContent = "Tidak didukung di koneksi ini (browser mewajibkan HTTPS atau localhost)";
+      } else if (isActive) {
+        dom.wakeLockStatusDesc.textContent = "Aktif — layar dijaga tetap menyala selama halaman terbuka";
+      } else {
+        dom.wakeLockStatusDesc.textContent = "Siap — akan mengunci layar tetap menyala saat halaman aktif";
+      }
+    }
+  }
+
+  function requestWakeLock() {
+    if (!state.keepScreenAwake || !isWakeLockSupported()) {
+      syncWakeLockUI();
+      return Promise.resolve(false);
+    }
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+      syncWakeLockUI();
+      return Promise.resolve(false);
+    }
+    if (wakeLockSentinel && !wakeLockSentinel.released) {
+      syncWakeLockUI();
+      return Promise.resolve(true);
+    }
+
+    return navigator.wakeLock.request("screen").then(function (sentinel) {
+      if (!state.keepScreenAwake) {
+        try { sentinel.release(); } catch (_err) {}
+        wakeLockSentinel = null;
+        syncWakeLockUI();
+        return false;
+      }
+      wakeLockSentinel = sentinel;
+      if (sentinel && typeof sentinel.addEventListener === "function") {
+        sentinel.addEventListener("release", function () {
+          if (wakeLockSentinel === sentinel) {
+            wakeLockSentinel = null;
+          }
+          syncWakeLockUI();
+        });
+      }
+      syncWakeLockUI();
+      return true;
+    }).catch(function () {
+      wakeLockSentinel = null;
+      syncWakeLockUI();
+      return false;
+    });
+  }
+
+  function releaseWakeLock() {
+    var sentinel = wakeLockSentinel;
+    wakeLockSentinel = null;
+    if (sentinel && !sentinel.released && typeof sentinel.release === "function") {
+      try {
+        sentinel.release().catch(function () {});
+      } catch (_err) {}
+    }
+    syncWakeLockUI();
+  }
+
+  function setKeepScreenAwake(enabled, skipSave) {
+    var active = Boolean(enabled);
+    state.keepScreenAwake = active;
+    if (active) {
+      requestWakeLock();
+    } else {
+      releaseWakeLock();
+    }
+    syncWakeLockUI();
+    if (!skipSave) {
+      saveUiState();
+    }
+  }
+
+  function getSilentKeepAliveUrl() {
+    if (silentKeepAliveUrl) return silentKeepAliveUrl;
+    var sampleRate = 8000;
+    var numSamples = sampleRate; // 1 second of 16-bit mono PCM silence
+    var dataSize = numSamples * 2;
+    var buffer = new ArrayBuffer(44 + dataSize);
+    var view = new DataView(buffer);
+
+    function writeAscii(offset, str) {
+      for (var i = 0; i < str.length; i += 1) {
+        view.setUint8(offset + i, str.charCodeAt(i));
+      }
+    }
+
+    writeAscii(0, "RIFF");
+    view.setUint32(4, 36 + dataSize, true);
+    writeAscii(8, "WAVE");
+    writeAscii(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeAscii(36, "data");
+    view.setUint32(40, dataSize, true);
+
+    var blob = new Blob([buffer], { type: "audio/wav" });
+    silentKeepAliveUrl = URL.createObjectURL(blob);
+    return silentKeepAliveUrl;
+  }
+
+  function startBackgroundKeepAlive() {
+    if (!state.backgroundMode) return;
+    if (!keepAliveAudio) {
+      keepAliveAudio = new Audio(getSilentKeepAliveUrl());
+      keepAliveAudio.loop = true;
+      keepAliveAudio.preload = "auto";
+      keepAliveAudio.volume = 0.01;
+    }
+    if (!keepAliveAudio.paused) {
+      keepAlivePlaying = true;
+      return;
+    }
+    try {
+      var p = keepAliveAudio.play();
+      if (p && typeof p.then === "function") {
+        p.then(function () {
+          keepAlivePlaying = true;
+          syncMediaSession();
+        }).catch(function () {
+          // Ignore autoplay restriction before user interaction
+        });
+      } else {
+        keepAlivePlaying = true;
+      }
+    } catch (_err) {
+      // Ignore autoplay errors
+    }
+  }
+
+  function stopBackgroundKeepAlive() {
+    keepAlivePlaying = false;
+    if (keepAliveAudio) {
+      try {
+        keepAliveAudio.pause();
+      } catch (_err) {}
+    }
+  }
+
+  function syncBackgroundModeUI() {
+    var enabled = Boolean(state.backgroundMode);
+    if (dom.bgModeBtn) {
+      dom.bgModeBtn.classList.toggle("is-active", enabled);
+      dom.bgModeBtn.setAttribute("aria-checked", enabled ? "true" : "false");
+    }
+    if (dom.bgModeStatusDesc) {
+      dom.bgModeStatusDesc.textContent = enabled
+        ? "Aktif — audio, fade & antrian tetap berjalan saat diminimalkan / layar terkunci, serta cegah tutup tab tidak sengaja"
+        : "Mati — audio & antrian mengikuti siklus standar tab browser";
+    }
+  }
+
+  function setBackgroundMode(enabled, skipSave) {
+    var active = Boolean(enabled);
+    state.backgroundMode = active;
+    if (active) {
+      if (hasUserGesture) {
+        startBackgroundKeepAlive();
+      }
+    } else {
+      stopBackgroundKeepAlive();
+    }
+    syncBackgroundModeUI();
+    syncMediaSession();
+    if (!skipSave) {
+      saveUiState();
+    }
+  }
+
+  function initMediaSession() {
+    if (typeof navigator === "undefined" || !navigator.mediaSession) return;
+    var ms = navigator.mediaSession;
+    if (typeof ms.setActionHandler !== "function") return;
+
+    try {
+      ms.setActionHandler("stop", function () { fadeStopAll(); });
+    } catch (_err) {}
+    try {
+      ms.setActionHandler("pause", function () { fadeStopAll(); });
+    } catch (_err) {}
+    try {
+      ms.setActionHandler("play", function () {
+        if (voices.size === 0 && state.queueModeEnabled) {
+          var viewKey = getViewQueueKey();
+          var ids = getQueueIds(viewKey);
+          if (ids.length > 0) {
+            var first = getSoundById(ids[0]);
+            if (first) playQueueSound(first, viewKey);
+          }
+        } else if (state.backgroundMode) {
+          startBackgroundKeepAlive();
+        }
+      });
+    } catch (_err) {}
+    try {
+      ms.setActionHandler("nexttrack", function () {
+        if (state.queueActive && state.queueKey) {
+          var next = getNextQueueSound(state.queueKey, state.queueCurrentId);
+          if (next) playQueueSound(next, state.queueKey);
+        }
+      });
+    } catch (_err) {}
+    try {
+      ms.setActionHandler("previoustrack", function () {
+        if (state.queueActive && state.queueKey) {
+          var prev = getPrevQueueSound(state.queueKey, state.queueCurrentId);
+          if (prev) playQueueSound(prev, state.queueKey);
+        }
+      });
+    } catch (_err) {}
+  }
+
+  function syncMediaSession() {
+    if (typeof navigator === "undefined" || !navigator.mediaSession) return;
+    var ms = navigator.mediaSession;
+    var primary = null;
+    voices.forEach(function (v) {
+      if (v.state !== "fading-out" && !v.isSuperseded) {
+        primary = v;
+      }
+    });
+
+    if (primary) {
+      var snd = primary.soundId ? getSoundById(primary.soundId) : null;
+      var album = snd && snd.category ? snd.category : (primary.type === "efek" ? "Efek" : "Soundboard");
+      if (typeof window.MediaMetadata === "function") {
+        try {
+          ms.metadata = new window.MediaMetadata({
+            title: primary.label || "Soundboard Audio",
+            artist: "Soundboard Operator",
+            album: album
+          });
+        } catch (_err) {}
+      }
+      try {
+        ms.playbackState = "playing";
+      } catch (_err) {}
+      return;
+    }
+
+    if (state.backgroundMode && keepAlivePlaying) {
+      if (typeof window.MediaMetadata === "function") {
+        try {
+          ms.metadata = new window.MediaMetadata({
+            title: "Standby — Siap Diputar",
+            artist: "Soundboard Operator",
+            album: "Mode Latar Belakang"
+          });
+        } catch (_err) {}
+      }
+      try {
+        ms.playbackState = "paused";
+      } catch (_err) {}
+      return;
+    }
+
+    try {
+      ms.playbackState = "none";
+    } catch (_err) {}
   }
 
   function resetMixerToDefaults() {
@@ -3040,6 +3379,8 @@
       urlImportOpen: Boolean(state.urlImportOpen),
       showUrlBar: Boolean(state.showUrlBar),
       proMode: Boolean(state.proMode),
+      keepScreenAwake: Boolean(state.keepScreenAwake),
+      backgroundMode: Boolean(state.backgroundMode),
       desktopLayout: state.desktopLayout === "split-2" || state.desktopLayout === "split-2x2" || state.desktopLayout === "split-4"
         ? state.desktopLayout
         : "single",
@@ -3094,6 +3435,8 @@
     if (typeof saved.urlImportOpen === "boolean") state.urlImportOpen = saved.urlImportOpen;
     if (typeof saved.showUrlBar === "boolean") state.showUrlBar = saved.showUrlBar;
     if (typeof saved.proMode === "boolean") state.proMode = saved.proMode;
+    if (typeof saved.keepScreenAwake === "boolean") state.keepScreenAwake = saved.keepScreenAwake;
+    if (typeof saved.backgroundMode === "boolean") state.backgroundMode = saved.backgroundMode;
     if (saved.desktopLayout === "single" || saved.desktopLayout === "split-2" || saved.desktopLayout === "split-2x2" || saved.desktopLayout === "split-4") {
       state.desktopLayout = saved.desktopLayout;
     }
@@ -3261,6 +3604,8 @@
     state.urlImportOpen = false;
     state.showUrlBar = true;
     state.proMode = false;
+    state.keepScreenAwake = true;
+    state.backgroundMode = true;
     state.desktopLayout = "single";
     state.splitPaneCategories = ["", "", "", ""];
     state.urlTargetCategory = "";
@@ -3296,6 +3641,8 @@
     setUrlImportBarOpen(false, true);
     setUrlBarVisible(true, true);
     setProMode(false, true);
+    setKeepScreenAwake(true, true);
+    setBackgroundMode(true, true);
     setImportMode("url", true);
     updateTypeCounts();
     renderCategoryChips();
@@ -4264,6 +4611,33 @@
       });
     }
 
+    if (dom.wakeLockBtn) {
+      dom.wakeLockBtn.addEventListener("click", function () {
+        hasUserGesture = true;
+        setKeepScreenAwake(!state.keepScreenAwake);
+      });
+    }
+
+    if (dom.bgModeBtn) {
+      dom.bgModeBtn.addEventListener("click", function () {
+        hasUserGesture = true;
+        setBackgroundMode(!state.backgroundMode);
+      });
+    }
+
+    if (dom.pwaInstallBtn) {
+      dom.pwaInstallBtn.addEventListener("click", function () {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        if (deferredInstallPrompt.userChoice && typeof deferredInstallPrompt.userChoice.then === "function") {
+          deferredInstallPrompt.userChoice.then(function () {
+            deferredInstallPrompt = null;
+            if (dom.pwaInstallRow) dom.pwaInstallRow.hidden = true;
+          }).catch(function () {});
+        }
+      });
+    }
+
     if (dom.settingsApiKeyBtn) {
       dom.settingsApiKeyBtn.addEventListener("click", function () {
         setMixerOpen(false);
@@ -4625,9 +4999,53 @@
       });
     }
 
+    function markUserInteraction() {
+      hasUserGesture = true;
+      if (state.keepScreenAwake && (!wakeLockSentinel || wakeLockSentinel.released)) {
+        requestWakeLock();
+      }
+      if (state.backgroundMode && !keepAlivePlaying) {
+        startBackgroundKeepAlive();
+      }
+    }
+
+    document.addEventListener("pointerdown", markUserInteraction, { passive: true });
+    document.addEventListener("keydown", markUserInteraction, { passive: true });
     document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("visibilitychange", function () {
+      ensureLoopRunning();
+      if (voices.size > 0) {
+        tickVoices(performance.now());
+      }
+      if (document.visibilityState === "visible" && state.keepScreenAwake) {
+        requestWakeLock();
+      }
+    });
+
     if (typeof window.addEventListener === "function") {
-      window.addEventListener("beforeunload", saveUiState);
+      window.addEventListener("beforeinstallprompt", function (ev) {
+        ev.preventDefault();
+        deferredInstallPrompt = ev;
+        if (dom.pwaInstallRow) {
+          dom.pwaInstallRow.hidden = false;
+        }
+      });
+
+      window.addEventListener("appinstalled", function () {
+        deferredInstallPrompt = null;
+        if (dom.pwaInstallRow) {
+          dom.pwaInstallRow.hidden = true;
+        }
+        showToast("success", "Soundboard Operator terinstall sebagai aplikasi terpisah.");
+      });
+
+      window.addEventListener("beforeunload", function (ev) {
+        saveUiState();
+        if (state.backgroundMode && (voices.size > 0 || state.queueActive)) {
+          ev.preventDefault();
+          ev.returnValue = "";
+        }
+      });
     }
   }
 
@@ -4668,6 +5086,9 @@
     setUrlImportBarOpen(state.urlImportOpen, true);
     setUrlBarVisible(state.showUrlBar, true);
     setProMode(state.proMode, true);
+    initMediaSession();
+    setKeepScreenAwake(state.keepScreenAwake, true);
+    setBackgroundMode(state.backgroundMode, true);
 
     setActiveTypeButton(state.selectedType);
     updateTypeCounts();
@@ -4681,6 +5102,16 @@
     syncUrlImportBarUI();
     bindEvents();
     checkHelperHealth();
+
+    if (
+      window.location &&
+      /^https?:$/i.test(window.location.protocol) &&
+      typeof navigator !== "undefined" &&
+      navigator.serviceWorker &&
+      typeof navigator.serviceWorker.register === "function"
+    ) {
+      navigator.serviceWorker.register("./sw.js").catch(function () {});
+    }
 
     if (!state.apiKey && !readStorage(STORAGE_API_PROMPTED) && dom.apiKeyModal) {
       openApiKeyModal();

@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#181B20">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Soundboard Operator — Mode Lokal Offline</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -26,6 +31,10 @@
               <span class="offline-pill" title="Semua file audio tersimpan lokal tanpa koneksi internet">
                 <span class="offline-dot" aria-hidden="true"></span>
                 Mode Lokal
+              </span>
+              <span id="awake-pill" class="awake-pill" hidden title="Screen Wake Lock aktif — layar dijaga tetap menyala">
+                <span class="awake-dot" aria-hidden="true"></span>
+                Layar On
               </span>
             </div>
             <p class="brand-subtitle">Deck audio offline dengan transisi fade in / fade out</p>
@@ -707,6 +716,40 @@
                 <span class="toggle-thumb"></span>
               </span>
             </button>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <span class="settings-row-title">Layar Tetap Menyala</span>
+              <span id="wake-lock-status-desc" class="settings-row-desc">Jaga layar tetap menyala selama halaman terbuka</span>
+            </div>
+            <button type="button" id="wake-lock-btn" class="queue-mode-toggle settings-switch is-active" role="switch" aria-checked="true" title="Aktifkan atau matikan Screen Wake Lock">
+              <span class="queue-mode-toggle-label">Aktif</span>
+              <span class="toggle-track" aria-hidden="true">
+                <span class="toggle-thumb"></span>
+              </span>
+            </button>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <span class="settings-row-title">Mode Latar Belakang</span>
+              <span id="bg-mode-status-desc" class="settings-row-desc">Tetap jalankan audio, fade &amp; antrian saat diminimalkan / layar terkunci, serta cegah tutup tab tidak sengaja</span>
+            </div>
+            <button type="button" id="bg-mode-btn" class="queue-mode-toggle settings-switch is-active" role="switch" aria-checked="true" title="Aktifkan atau matikan Mode Latar Belakang">
+              <span class="queue-mode-toggle-label">Aktif</span>
+              <span class="toggle-track" aria-hidden="true">
+                <span class="toggle-thumb"></span>
+              </span>
+            </button>
+          </div>
+
+          <div id="pwa-install-row" class="settings-row" hidden>
+            <div class="settings-row-info">
+              <span class="settings-row-title">Install Aplikasi (Mode Jendela Terpisah)</span>
+              <span class="settings-row-desc">Jalankan Soundboard sebagai aplikasi tersendiri agar tidak ikut tertutup saat menutup browser utama</span>
+            </div>
+            <button type="button" id="pwa-install-btn" class="queue-btn">Install App</button>
           </div>
 
           <div class="settings-row">

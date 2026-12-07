@@ -33,6 +33,7 @@ const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".mp3": "audio/mpeg",
   ".m4a": "audio/mp4",
   ".mp4": "audio/mp4",
@@ -931,7 +932,7 @@ function serveStaticFile(req, res, pathname) {
       "Content-Type": mimeType,
       "Accept-Ranges": "bytes",
     };
-    if (ext === ".html" || ext === ".js" || ext === ".css") {
+    if (ext === ".html" || ext === ".js" || ext === ".css" || ext === ".json") {
       headers["Cache-Control"] = "no-cache";
     }
     res.writeHead(200, headers);

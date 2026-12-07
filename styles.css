@@ -268,6 +268,31 @@ select {
   background: var(--signal-emerald);
 }
 
+.awake-pill {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--signal-amber-soft);
+  border: 1px solid var(--signal-amber-border);
+  color: #9A4608;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.awake-pill[hidden] {
+  display: none;
+}
+
+.awake-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--signal-amber);
+}
+
 .brand-subtitle {
   display: none;
   margin: 2px 0 0;
@@ -2944,6 +2969,14 @@ body.is-pro-mode .keyboard-legend {
 
   .offline-pill {
     display: inline-flex;
+  }
+
+  .awake-pill {
+    display: inline-flex;
+  }
+
+  .awake-pill[hidden] {
+    display: none;
   }
 
   .btn-hardware {
