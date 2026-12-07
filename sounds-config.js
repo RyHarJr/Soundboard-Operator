@@ -17,160 +17,11 @@ window.SOUNDBOARD_CONFIG = {
     "testSoundPath": ""
   },
   "categories": [
-    "Backsound",
-    "Others"
+    "Others",
+    "Spongebob",
+    "Random Song"
   ],
   "sounds": [
-    {
-      "path": "sounds/sound/award/award-musik/Award Musik.m4a",
-      "type": "sound",
-      "category": "Award",
-      "key": "1"
-    },
-    {
-      "path": "sounds/sound/ceria/indie-pop-rock/Indie Pop Rock.mp3",
-      "type": "sound",
-      "category": "Ceria",
-      "key": "2"
-    },
-    {
-      "path": "sounds/sound/spongebob/spongebob-theme-musik/SpongeBob Theme Musik.mp3",
-      "type": "sound",
-      "category": "SpongeBob",
-      "key": "3"
-    },
-    {
-      "path": "sounds/sound/spongebob/musik-games-spongebob/Musik Games SpongeBob.mp3",
-      "type": "sound",
-      "category": "SpongeBob",
-      "key": "4"
-    },
-    {
-      "path": "sounds/sound/spongebob/spongebob-sound-games-2/SpongeBob Sound Games 2.mp3",
-      "type": "sound",
-      "category": "SpongeBob",
-      "key": "5"
-    },
-    {
-      "path": "sounds/sound/spongebob/chill-spongebob-sound/Chill SpongeBob Sound.mp3",
-      "type": "sound",
-      "category": "SpongeBob",
-      "key": "6"
-    },
-    {
-      "path": "sounds/sound/spongebob/spongebob-speed-song/SpongeBob Speed Song.mp3",
-      "type": "sound",
-      "category": "SpongeBob",
-      "key": "7"
-    },
-    {
-      "path": "sounds/sound/vibes-song/lany-xxl/LANY XXL.m4a",
-      "type": "sound",
-      "category": "Vibes Song",
-      "key": "8"
-    },
-    {
-      "path": "sounds/sound/vibes-song/chris-brown-angel-numbers-ten-toes/Chris Brown Angel Numbers Ten Toes.m4a",
-      "type": "sound",
-      "category": "Vibes Song",
-      "key": "9"
-    },
-    {
-      "path": "sounds/sound/vibes-song/lany-stuck/LANY Stuck.m4a",
-      "type": "sound",
-      "category": "Vibes Song",
-      "key": "0"
-    },
-    {
-      "path": "sounds/sound/vibes-song/lomba-sihir-ribuan-memori/Ribuan Memori Lomba Sihir.m4a",
-      "type": "sound",
-      "category": "Vibes Song",
-      "key": "Q"
-    },
-    {
-      "path": "sounds/sound/vibes-song/melompat-lebih-tinggi/Melompat Lebih Tinggi.m4a",
-      "type": "sound",
-      "category": "Vibes Song",
-      "key": "W"
-    },
-    {
-      "path": "sounds/sound/vibes-song/mencuri-ruang-dan-waktu/Mencuri Ruang dan Waktu.m4a",
-      "type": "sound",
-      "category": "Vibes Song",
-      "key": "E"
-    },
-    {
-      "path": "sounds/sound/vibes-song/itu-si-tipeku/Itu Si Tipeku.m4a",
-      "type": "sound",
-      "category": "Vibes Song",
-      "key": "R"
-    },
-    {
-      "path": "sounds/sound/games-song/shakira-zoo/Shakira Zoo.m4a",
-      "type": "sound",
-      "category": "Games Song",
-      "key": "T"
-    },
-    {
-      "path": "sounds/sound/games-song/meghan-trainor-better-when-im-dancin/Meghan Trainor Better When I'm Dancin.m4a",
-      "type": "sound",
-      "category": "Games Song",
-      "key": "Y"
-    },
-    {
-      "path": "sounds/sound/games-song/justin-timberlake-cant-stop-the-feeling/Justin Timberlake Can't Stop The Feeling.m4a",
-      "type": "sound",
-      "category": "Games Song",
-      "key": "U"
-    },
-    {
-      "path": "sounds/sound/games-song/walk-the-moon-shut-up-and-dance/Walk The Moon Shut Up and Dance.m4a",
-      "type": "sound",
-      "category": "Games Song",
-      "key": "O"
-    },
-    {
-      "path": "sounds/sound/soundtrack/soundtrack-1/Soundtrack 1.m4a",
-      "type": "sound",
-      "category": "Soundtrack",
-      "key": "I"
-    },
-    {
-      "path": "sounds/sound/vibes-song/king-promise-terminator/King Promise - Terminator.mp3",
-      "type": "sound",
-      "category": "Vibes Song",
-      "key": "P"
-    },
-    {
-      "path": "sounds/sound/backsound/dosen-entrance/Dosen Entrance.mp3",
-      "type": "sound",
-      "category": "Backsound",
-      "key": "A"
-    },
-    {
-      "path": "sounds/sound/vibes-song/chammak-challo/Chammak Challo.mp3",
-      "type": "sound",
-      "category": "Vibes Song",
-      "key": "S"
-    },
-    {
-      "path": "sounds/sound/games-song/pump-it/Pump It.mp3",
-      "type": "sound",
-      "category": "Games Song",
-      "key": "D"
-    },
-    {
-      "path": "sounds/sound/games-song/roar/Roar.mp3",
-      "type": "sound",
-      "category": "Games Song",
-      "key": "F"
-    },
-    {
-      "path": "sounds/sound/games-song/gabriela/Gabriela.mp3",
-      "type": "sound",
-      "category": "Games Song",
-      "key": "G"
-    },
     {
       "path": "sounds/efek/efek-acara/tepuk-tangan/Tepuk Tangan.mp3",
       "type": "efek",
@@ -244,16 +95,124 @@ window.SOUNDBOARD_CONFIG = {
       "key": ""
     },
     {
-      "path": "sounds/sound/games-song/jung-kook-seven-lyrics-ft-latto/Jung Kook (정국) - Seven (Lyrics) ft. Latto.mp3",
-      "type": "sound",
-      "category": "Games Song",
-      "key": ""
-    },
-    {
       "path": "sounds/efek/efek-acara/hihu/Hihu.mp3",
       "type": "efek",
       "category": "Efek Acara",
       "key": ""
+    },
+    {
+      "path": "sounds/sound/spongebob/twelfth-street-rag/Twelfth Street Rag.mp3",
+      "type": "sound",
+      "category": "Spongebob",
+      "key": "1"
+    },
+    {
+      "path": "sounds/sound/spongebob/police-car/Police Car.mp3",
+      "type": "sound",
+      "category": "Spongebob",
+      "key": "4"
+    },
+    {
+      "path": "sounds/sound/spongebob/sound-krabby-madness-auction-black-market/Sound Krabby Madness ( Auction + Black Market ).mp3",
+      "type": "sound",
+      "category": "Spongebob",
+      "key": "2"
+    },
+    {
+      "path": "sounds/sound/others/award/Award.m4a",
+      "type": "sound",
+      "category": "Others",
+      "key": "3"
+    },
+    {
+      "path": "sounds/sound/others/opening-ceremony/Opening Ceremony.mp3",
+      "type": "sound",
+      "category": "Others",
+      "key": "5"
+    },
+    {
+      "path": "sounds/sound/spongebob/stadium-rave-a/Stadium Rave A.mp3",
+      "type": "sound",
+      "category": "Spongebob",
+      "key": "6"
+    },
+    {
+      "path": "sounds/sound/others/dosen-entrance/Dosen Entrance.mp3",
+      "type": "sound",
+      "category": "Others",
+      "key": "7"
+    },
+    {
+      "path": "sounds/sound/random-song/ariana-grande-love-me-harder-lyrics-ft-the-weekn/Ariana Grande - Love Me Harder (Lyrics) ft. The Weeknd.mp3",
+      "type": "sound",
+      "category": "Random Song",
+      "key": "8"
+    },
+    {
+      "path": "sounds/sound/random-song/lany-stuck-official-lyric-video/LANY - Stuck (Official Lyric Video).mp3",
+      "type": "sound",
+      "category": "Random Song",
+      "key": "9"
+    },
+    {
+      "path": "sounds/sound/random-song/lany-you-official-video/LANY - you! (official video).mp3",
+      "type": "sound",
+      "category": "Random Song",
+      "key": "0"
+    },
+    {
+      "path": "sounds/sound/random-song/lany-xxl-lyrics-terjemahan-indonesia-arti-lagu/LANY - XXL lyrics + terjemahan indonesia + arti lagu.mp3",
+      "type": "sound",
+      "category": "Random Song",
+      "key": "Q"
+    },
+    {
+      "path": "sounds/sound/random-song/meghan-trainor-better-when-i-m-dancin-lyrics/Meghan Trainor - Better When I'm Dancin' (Lyrics).mp3",
+      "type": "sound",
+      "category": "Random Song",
+      "key": "W"
+    },
+    {
+      "path": "sounds/sound/random-song/meghan-trainor-all-about-that-bass-official-vide/Meghan Trainor - All About That Bass (Official Video).mp3",
+      "type": "sound",
+      "category": "Random Song",
+      "key": "E"
+    },
+    {
+      "path": "sounds/sound/random-song/meghan-trainor-title-lyrics/Meghan Trainor - Title (Lyrics).mp3",
+      "type": "sound",
+      "category": "Random Song",
+      "key": "R"
+    },
+    {
+      "path": "sounds/sound/random-song/meghan-trainor-made-you-look-lyrics/Meghan Trainor - Made You Look (Lyrics).mp3",
+      "type": "sound",
+      "category": "Random Song",
+      "key": "T"
+    },
+    {
+      "path": "sounds/sound/random-song/justin-bieber-nicki-minaj-beauty-and-a-beat-lyri/Justin Bieber, Nicki Minaj – Beauty And A Beat (Lyrics).mp3",
+      "type": "sound",
+      "category": "Random Song",
+      "key": "Y"
+    },
+    {
+      "path": "sounds/sound/random-song/justin-bieber-favorite-girl-lyrics/Justin Bieber - Favorite Girl (Lyrics).mp3",
+      "type": "sound",
+      "category": "Random Song",
+      "key": "U"
+    },
+    {
+      "path": "sounds/sound/random-song/ariana-grande-santa-tell-me-lyrics-official-lyri/Ariana Grande – Santa Tell Me Lyrics 🎄🎵 Official Lyric Video.mp3",
+      "type": "sound",
+      "category": "Random Song",
+      "key": "I"
+    },
+    {
+      "path": "sounds/sound/random-song/mariah-carey-all-i-want-for-christmas-is-you-lyr/Mariah Carey - All I Want For Christmas Is You (Lyrics).mp3",
+      "type": "sound",
+      "category": "Random Song",
+      "key": "O"
     }
   ]
 };

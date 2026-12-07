@@ -18,6 +18,8 @@ const ENV_API_KEY = String(process.env.RYHAR_API_KEY || "").trim();
 const ROOT_DIR = __dirname;
 const CONFIG_PATH = path.join(ROOT_DIR, "sounds-config.js");
 const SOUNDS_DIR = path.join(ROOT_DIR, "sounds");
+const MAX_UPLOAD_BYTES = 150 * 1024 * 1024;
+const SUPPORTED_UPLOAD_EXTS = new Set([".mp3", ".m4a", ".wav", ".ogg", ".flac", ".webm", ".aac"]);
 
 const HOTKEY_POOL = [
   "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
@@ -36,6 +38,9 @@ const MIME_TYPES = {
   ".mp4": "audio/mp4",
   ".wav": "audio/wav",
   ".ogg": "audio/ogg",
+  ".flac": "audio/flac",
+  ".webm": "audio/webm",
+  ".aac": "audio/aac",
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
@@ -402,6 +407,257 @@ async function handleApiDownload(req, res) {
   }
 }
 
+function detectUploadedAudioExtension(headBuffer, contentType = "", originalFileName = "") {
+  if (headBuffer && headBuffer.length >= 12) {
+    const box = headBuffer.subarray(4, 8).toString("ascii");
+    if (box === "ftyp") return ".m4a";
+    if (
+      headBuffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+      headBuffer.subarray(8, 12).toString("ascii") === "WAVE"
+    ) {
+      return ".wav";
+    }
+    if (headBuffer.subarray(0, 4).toString("ascii") === "OggS") return ".ogg";
+    if (headBuffer.subarray(0, 4).toString("ascii") === "fLaC") return ".flac";
+    if (
+      headBuffer[0] === 0x1a &&
+      headBuffer[1] === 0x45 &&
+      headBuffer[2] === 0xdf &&
+      headBuffer[3] === 0xa3
+    ) {
+      return ".webm";
+    }
+    if (headBuffer.subarray(0, 3).toString("ascii") === "ID3") return ".mp3";
+  }
+
+  const origExt = path.extname(String(originalFileName || "")).toLowerCase();
+  if (SUPPORTED_UPLOAD_EXTS.has(origExt)) {
+    return origExt;
+  }
+
+  if (
+    headBuffer &&
+    headBuffer.length >= 2 &&
+    headBuffer[0] === 0xff &&
+    (headBuffer[1] & 0xe0) === 0xe0
+  ) {
+    return ".mp3";
+  }
+
+  const ct = String(contentType || "").toLowerCase();
+  if (ct.includes("mp4") || ct.includes("m4a")) return ".m4a";
+  if (ct.includes("wav")) return ".wav";
+  if (ct.includes("ogg")) return ".ogg";
+  if (ct.includes("flac")) return ".flac";
+  if (ct.includes("webm")) return ".webm";
+  if (ct.includes("aac")) return ".aac";
+  if (ct.includes("mpeg") || ct.includes("mp3")) return ".mp3";
+
+  return null;
+}
+
+function streamRequestToTempFile(req, maxBytes) {
+  return new Promise((resolve, reject) => {
+    fs.mkdirSync(SOUNDS_DIR, { recursive: true });
+    const tmpName = `.upload-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`;
+    const tmpPath = path.join(SOUNDS_DIR, tmpName);
+    const writeStream = fs.createWriteStream(tmpPath);
+
+    let totalBytes = 0;
+    let headCaptured = 0;
+    const headChunks = [];
+    let settled = false;
+
+    function unlinkTmpQuietly() {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+
+    function fail(err) {
+      if (settled) return;
+      settled = true;
+      req.removeListener("data", onData);
+      req.removeListener("end", onEnd);
+      req.removeListener("aborted", onAborted);
+      req.removeListener("error", onReqError);
+      writeStream.destroy();
+      unlinkTmpQuietly();
+      reject(err);
+    }
+
+    function onData(chunk) {
+      if (settled) return;
+      totalBytes += chunk.length;
+      if (totalBytes > maxBytes) {
+        const err = new Error("Ukuran file terlalu besar. Maksimal 150 MB.");
+        err.statusCode = 413;
+        req.destroy();
+        fail(err);
+        return;
+      }
+
+      if (headCaptured < 16) {
+        const take = chunk.subarray(0, 16 - headCaptured);
+        headChunks.push(take);
+        headCaptured += take.length;
+      }
+
+      if (!writeStream.write(chunk)) {
+        req.pause();
+        writeStream.once("drain", () => {
+          if (!settled) req.resume();
+        });
+      }
+    }
+
+    function onEnd() {
+      if (settled) return;
+      writeStream.end();
+    }
+
+    function onAborted() {
+      const err = new Error("Upload dibatalkan oleh klien.");
+      err.statusCode = 499;
+      fail(err);
+    }
+
+    function onReqError(err) {
+      fail(err);
+    }
+
+    writeStream.on("error", (err) => {
+      fail(err);
+    });
+
+    writeStream.on("finish", () => {
+      if (settled) return;
+      settled = true;
+      resolve({
+        tmpPath,
+        totalBytes,
+        headBuffer: Buffer.concat(headChunks),
+      });
+    });
+
+    req.on("data", onData);
+    req.on("end", onEnd);
+    req.on("aborted", onAborted);
+    req.on("error", onReqError);
+  });
+}
+
+async function handleApiUpload(req, res, reqUrl) {
+  const rawCategory = String(reqUrl.searchParams.get("category") || "").trim();
+  const catLower = rawCategory.toLowerCase();
+  if (!rawCategory || catLower === "semua" || catLower === "all") {
+    req.resume();
+    return sendJson(res, 400, {
+      ok: false,
+      error: "Pilih kategori tujuan terlebih dahulu (bukan Semua).",
+    });
+  }
+
+  const contentLengthHeader = req.headers["content-length"];
+  if (contentLengthHeader !== undefined) {
+    const contentLength = Number(contentLengthHeader);
+    if (Number.isFinite(contentLength) && contentLength > MAX_UPLOAD_BYTES) {
+      req.resume();
+      return sendJson(res, 413, {
+        ok: false,
+        error: "Ukuran file terlalu besar. Maksimal 150 MB.",
+      });
+    }
+  }
+
+  const soundType = reqUrl.searchParams.get("type") === "efek" ? "efek" : "sound";
+  const customName = String(reqUrl.searchParams.get("customName") || "").trim();
+  const originalFileName = String(reqUrl.searchParams.get("fileName") || "").trim();
+  const contentType = String(req.headers["content-type"] || "");
+
+  let tmpPath = null;
+  let movedFilePath = null;
+  let createdSoundDir = null;
+
+  try {
+    const streamed = await streamRequestToTempFile(req, MAX_UPLOAD_BYTES);
+    tmpPath = streamed.tmpPath;
+
+    if (streamed.totalBytes < 128) {
+      const err = new Error("File audio kosong atau tidak valid.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const ext = detectUploadedAudioExtension(streamed.headBuffer, contentType, originalFileName);
+    if (!ext) {
+      const err = new Error("Format file tidak didukung. Gunakan file audio (.mp3, .m4a, .wav, .ogg, .flac, .aac, .webm).");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const baseName = path.basename(originalFileName).replace(/\.[^.]+$/, "");
+    const safeTitle = sanitizeFileName(customName || baseName, "Local Sound");
+    const catSlug = toSlug(rawCategory, "umum");
+    const folderBaseSlug = toSlug(safeTitle, "local-audio");
+    const categoryDir = path.join(SOUNDS_DIR, soundType, catSlug);
+    fs.mkdirSync(categoryDir, { recursive: true });
+
+    const { folderSlug, fullDir } = ensureUniqueFolder(categoryDir, folderBaseSlug);
+    createdSoundDir = fullDir;
+    const fileName = `${safeTitle}${ext}`;
+    const fullFilePath = path.join(fullDir, fileName);
+    fs.renameSync(tmpPath, fullFilePath);
+    tmpPath = null;
+    movedFilePath = fullFilePath;
+
+    const relativePath = ["sounds", soundType, catSlug, folderSlug, fileName].join("/");
+    const config = loadSoundsConfig();
+    const key = pickUniqueKey(config.sounds);
+    const newEntry = {
+      path: relativePath,
+      type: soundType,
+      category: rawCategory,
+      key,
+    };
+
+    config.sounds.push(newEntry);
+    saveSoundsConfigAtomic(config);
+
+    return sendJson(res, 201, {
+      ok: true,
+      source: "local",
+      displayName: safeTitle,
+      sound: newEntry,
+    });
+  } catch (err) {
+    if (tmpPath) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+    if (movedFilePath) {
+      try {
+        if (fs.existsSync(movedFilePath)) fs.unlinkSync(movedFilePath);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+    if (createdSoundDir) {
+      removeEmptyDirSafe(createdSoundDir, 3);
+    }
+    const status = err.statusCode || 500;
+    return sendJson(res, status, {
+      ok: false,
+      error: err.message || "Gagal mengupload file audio.",
+    });
+  }
+}
+
 function resolveSafeSoundPath(relPath) {
   const normalized = String(relPath || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
   if (!normalized || normalized.startsWith("blob:")) {
@@ -702,11 +958,16 @@ const server = http.createServer((req, res) => {
       ok: true,
       service: "soundboard-downloader",
       port: PORT,
+      features: ["download", "upload", "delete-sound", "delete-category", "create-category"],
     });
   }
 
   if (req.method === "POST" && reqUrl.pathname === "/api/download") {
     return handleApiDownload(req, res);
+  }
+
+  if (req.method === "POST" && reqUrl.pathname === "/api/upload") {
+    return handleApiUpload(req, res, reqUrl);
   }
 
   if (req.method === "POST" && reqUrl.pathname === "/api/delete-sound") {

@@ -9,6 +9,7 @@
   var STORAGE_API_PROMPTED = "soundboard_api_key_prompted";
   var STORAGE_UI_STATE = "soundboard_ui_state_v1";
   var SUPPORTED_AUDIO_RE = /\.(wav|mp3|ogg|m4a|flac|webm|aac)$/i;
+  var MAX_LOCAL_UPLOAD_BYTES = 150 * 1024 * 1024;
   var HOTKEY_POOL = [
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
     "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P",
@@ -49,7 +50,12 @@
     queueKey: null,
     queueCurrentId: null,
     helperOnline: false,
+    helperSupportsUpload: false,
     isDownloading: false,
+    importMode: "url",
+    selectedLocalFiles: [],
+    isUploadingLocal: false,
+    localUploadProgressText: "",
     apiKey: "",
     mixerOpen: false,
     mobileToolsOpen: false,
@@ -136,7 +142,17 @@
     helperStatusPill: document.getElementById("helper-status-pill"),
     helperStatusText: document.getElementById("helper-status-text"),
     urlImportForm: document.getElementById("url-import-form"),
+    importModeButtons: Array.prototype.slice.call(document.querySelectorAll("[data-import-mode]")),
+    urlFieldWrap: document.getElementById("url-field-wrap"),
     urlInput: document.getElementById("url-input"),
+    localFileField: document.getElementById("local-file-field"),
+    localFileInput: document.getElementById("local-file-input"),
+    localFileDropzone: document.getElementById("local-file-dropzone"),
+    localFileTrigger: document.getElementById("local-file-trigger"),
+    localFileLabel: document.getElementById("local-file-label"),
+    localFileMeta: document.getElementById("local-file-meta"),
+    localFileClear: document.getElementById("local-file-clear"),
+    localUploadOfflineNote: document.getElementById("local-upload-offline-note"),
     urlNameInput: document.getElementById("url-name-input"),
     urlCategoryField: document.getElementById("url-category-field"),
     urlCategorySelect: document.getElementById("url-category-select"),
@@ -149,6 +165,7 @@
     urlTypeValue: document.getElementById("url-type-value"),
     urlTypeMenu: document.getElementById("url-type-menu"),
     urlSubmitBtn: document.getElementById("url-submit-btn"),
+    urlSubmitIcon: document.getElementById("url-submit-icon"),
     urlSubmitLabel: document.getElementById("url-submit-label"),
     urlInlineAlert: document.getElementById("url-inline-alert"),
     urlInlineAlertText: document.getElementById("url-inline-alert-text"),
@@ -2361,7 +2378,7 @@
         dom.resetFilterBtn.hidden = true;
       } else if (state.selectedCategory !== "all" && !state.searchQuery.trim() && (state.queueOrders[viewKey] || []).length === 0) {
         dom.emptyTitle.textContent = "Belum ada sound di kategori " + state.selectedCategory;
-        dom.emptyDesc.textContent = "Tempel link YouTube atau TikTok di kolom atas untuk langsung mengunduh dan memasukkan audio ke kategori ini.";
+        dom.emptyDesc.textContent = "Tempel link YouTube/TikTok atau upload file audio lokal di bar Tambah Sound untuk memasukkannya ke kategori ini.";
         dom.resetFilterBtn.hidden = false;
       } else {
         dom.emptyTitle.textContent = "Tidak ada sound yang cocok";
@@ -2471,6 +2488,9 @@
       dom.helperStatusPill.classList.add("is-checking");
       dom.helperStatusText.textContent = "Memeriksa helper...";
     }
+    if (dom.localUploadOfflineNote) {
+      dom.localUploadOfflineNote.hidden = state.importMode !== "local" || Boolean(state.helperOnline);
+    }
   }
 
   function checkHelperHealth() {
@@ -2491,9 +2511,11 @@
       return res.json();
     }).then(function (json) {
       var ok = Boolean(json && json.ok);
+      state.helperSupportsUpload = Boolean(ok && Array.isArray(json.features) && json.features.indexOf("upload") !== -1);
       syncHelperStatusUI(ok ? "online" : "offline");
       return ok;
     }).catch(function () {
+      state.helperSupportsUpload = false;
       syncHelperStatusUI("offline");
       return false;
     }).finally(function () {
@@ -2686,10 +2708,77 @@
     });
   }
 
+  function formatFileSize(bytes) {
+    var num = Number(bytes) || 0;
+    if (num >= 1024 * 1024) {
+      return (num / (1024 * 1024)).toFixed(1) + " MB";
+    }
+    if (num >= 1024) {
+      return Math.round(num / 1024) + " KB";
+    }
+    return num + " B";
+  }
+
+  function isSupportedLocalAudioFile(file) {
+    if (!file) return false;
+    var name = String(file.name || "");
+    var type = String(file.type || "");
+    return SUPPORTED_AUDIO_RE.test(name) || /^audio\//i.test(type);
+  }
+
+  function setImportMode(mode, skipSave) {
+    var nextMode = mode === "local" ? "local" : "url";
+    state.importMode = nextMode;
+    (dom.importModeButtons || []).forEach(function (btn) {
+      var active = btn.getAttribute("data-import-mode") === nextMode;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    clearUrlInlineAlert();
+    syncUrlImportBarUI();
+    if (!skipSave) {
+      saveUiState();
+    }
+  }
+
+  function handleLocalFilesSelected(fileList) {
+    var incoming = Array.prototype.slice.call(fileList || []);
+    if (incoming.length === 0) return;
+
+    var invalidFormatFile = incoming.find(function (f) {
+      return !isSupportedLocalAudioFile(f);
+    });
+    if (invalidFormatFile) {
+      showUrlInlineAlert("Format file tidak didukung: " + invalidFormatFile.name + ". Gunakan file audio (.mp3, .m4a, .wav, .ogg, .flac, .aac, .webm).");
+      return;
+    }
+
+    var oversizedFile = incoming.find(function (f) {
+      return f.size > MAX_LOCAL_UPLOAD_BYTES;
+    });
+    if (oversizedFile) {
+      showUrlInlineAlert("Ukuran file melebihi batas 150 MB: " + oversizedFile.name);
+      return;
+    }
+
+    state.selectedLocalFiles = incoming;
+    clearUrlInlineAlert();
+    syncUrlImportBarUI();
+  }
+
+  function clearSelectedLocalFiles() {
+    state.selectedLocalFiles = [];
+    if (dom.localFileInput) {
+      dom.localFileInput.value = "";
+    }
+    syncUrlImportBarUI();
+  }
+
   function syncUrlImportBarUI() {
     if (!dom.urlImportBar) return;
 
-    var isAllCategory = state.selectedCategory === "all";
+    var isLocalMode = state.importMode === "local";
+    var needsCategoryPicker = state.selectedCategory === "all" || state.desktopLayout !== "single";
     populateUrlCategoryOptions();
 
     var catCountsMap = new Map();
@@ -2703,13 +2792,62 @@
     });
 
     if (dom.urlCategoryField) {
-      dom.urlCategoryField.hidden = !isAllCategory;
-      if (!isAllCategory) {
+      dom.urlCategoryField.hidden = !needsCategoryPicker;
+      if (!needsCategoryPicker) {
         closeAllHardwareSelects(dom.urlTypeField);
       }
     }
     if (dom.urlCategorySelect) {
-      dom.urlCategorySelect.hidden = !isAllCategory;
+      dom.urlCategorySelect.hidden = !needsCategoryPicker;
+    }
+
+    if (dom.urlFieldWrap) {
+      dom.urlFieldWrap.hidden = isLocalMode;
+    }
+    if (dom.localFileField) {
+      dom.localFileField.hidden = !isLocalMode;
+    }
+    if (dom.apiKeyOpenBtn) {
+      dom.apiKeyOpenBtn.hidden = isLocalMode;
+    }
+    if (dom.localUploadOfflineNote) {
+      dom.localUploadOfflineNote.hidden = !isLocalMode || Boolean(state.helperOnline);
+    }
+
+    var files = state.selectedLocalFiles || [];
+    if (dom.localFileDropzone) {
+      dom.localFileDropzone.classList.toggle("has-files", files.length > 0);
+    }
+    if (dom.localFileLabel && dom.localFileMeta && dom.localFileClear) {
+      if (files.length === 0) {
+        dom.localFileLabel.textContent = "Pilih file audio lokal atau seret ke sini...";
+        dom.localFileMeta.hidden = true;
+        dom.localFileMeta.textContent = "";
+        dom.localFileClear.hidden = true;
+      } else if (files.length === 1) {
+        dom.localFileLabel.textContent = files[0].name;
+        dom.localFileMeta.textContent = formatFileSize(files[0].size);
+        dom.localFileMeta.hidden = false;
+        dom.localFileClear.hidden = false;
+      } else {
+        var totalBytes = files.reduce(function (sum, f) { return sum + (Number(f.size) || 0); }, 0);
+        dom.localFileLabel.textContent = files.length + " file audio dipilih";
+        dom.localFileMeta.textContent = formatFileSize(totalBytes);
+        dom.localFileMeta.hidden = false;
+        dom.localFileClear.hidden = false;
+      }
+    }
+
+    if (dom.urlNameInput) {
+      if (isLocalMode && files.length > 1) {
+        dom.urlNameInput.disabled = true;
+        dom.urlNameInput.placeholder = "Otomatis dari nama file (multi-upload)";
+      } else {
+        dom.urlNameInput.disabled = false;
+        dom.urlNameInput.placeholder = isLocalMode && files.length === 1
+          ? "Nama sound (default: " + extractDefaultName(files[0].name) + ")"
+          : "Nama sound (opsional)";
+      }
     }
 
     renderHardwareSelect(
@@ -2739,7 +2877,7 @@
       }
     );
 
-    var targetCategory = isAllCategory
+    var targetCategory = needsCategoryPicker
       ? (dom.urlCategorySelect ? dom.urlCategorySelect.value : "Vibes Song")
       : state.selectedCategory;
 
@@ -2747,11 +2885,28 @@
       dom.urlTargetLabel.textContent = "Ke kategori: " + targetCategory;
     }
 
+    if (dom.urlSubmitIcon) {
+      dom.urlSubmitIcon.innerHTML = isLocalMode
+        ? '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" />'
+        : '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />';
+    }
+
     if (dom.urlSubmitBtn && dom.urlSubmitLabel) {
-      dom.urlSubmitBtn.disabled = state.isDownloading;
-      dom.urlSubmitLabel.textContent = state.isDownloading
-        ? "Mengunduh..."
-        : (isAllCategory ? "Unduh & Masuk Kategori" : "Unduh ke " + targetCategory);
+      var isBusy = state.isDownloading || state.isUploadingLocal;
+      dom.urlSubmitBtn.disabled = isBusy;
+      if (state.isUploadingLocal) {
+        dom.urlSubmitLabel.textContent = state.localUploadProgressText || "Mengupload...";
+      } else if (state.isDownloading) {
+        dom.urlSubmitLabel.textContent = "Mengunduh...";
+      } else if (isLocalMode) {
+        dom.urlSubmitLabel.textContent = needsCategoryPicker
+          ? "Upload & Masuk Kategori"
+          : "Upload ke " + targetCategory;
+      } else {
+        dom.urlSubmitLabel.textContent = needsCategoryPicker
+          ? "Unduh & Masuk Kategori"
+          : "Unduh ke " + targetCategory;
+      }
     }
   }
 
@@ -2899,6 +3054,7 @@
       padLoops: cleanPadLoops,
       urlTargetCategory: String(state.urlTargetCategory || ""),
       urlTargetType: state.urlTargetType === "efek" ? "efek" : "sound",
+      importMode: state.importMode === "local" ? "local" : "url",
       urlDraftUrl: String(state.urlDraftUrl || ""),
       urlDraftName: String(state.urlDraftName || ""),
       addedCategories: (state.persistedAddedCategories || []).slice(),
@@ -2985,6 +3141,7 @@
 
     if (typeof saved.urlTargetCategory === "string") state.urlTargetCategory = saved.urlTargetCategory;
     if (saved.urlTargetType === "efek" || saved.urlTargetType === "sound") state.urlTargetType = saved.urlTargetType;
+    if (saved.importMode === "local" || saved.importMode === "url") state.importMode = saved.importMode;
     if (typeof saved.urlDraftUrl === "string") state.urlDraftUrl = saved.urlDraftUrl;
     if (typeof saved.urlDraftName === "string") state.urlDraftName = saved.urlDraftName;
 
@@ -3108,6 +3265,8 @@
     state.splitPaneCategories = ["", "", "", ""];
     state.urlTargetCategory = "";
     state.urlTargetType = "sound";
+    state.importMode = "url";
+    state.selectedLocalFiles = [];
     state.urlDraftUrl = "";
     state.urlDraftName = "";
     state.configuredCategories = Array.isArray(rawConfig.categories)
@@ -3130,12 +3289,14 @@
     if (dom.urlInput) dom.urlInput.value = "";
     if (dom.urlNameInput) dom.urlNameInput.value = "";
     if (dom.urlTypeSelect) dom.urlTypeSelect.value = "sound";
+    if (dom.localFileInput) dom.localFileInput.value = "";
 
     setActiveTypeButton("all");
     setMobileToolsOpen(false, true);
     setUrlImportBarOpen(false, true);
     setUrlBarVisible(true, true);
     setProMode(false, true);
+    setImportMode("url", true);
     updateTypeCounts();
     renderCategoryChips();
     syncQueueModeToggleUI();
@@ -3578,9 +3739,153 @@
     });
   }
 
+  function pickUnusedHotkeyFromState() {
+    var used = new Set();
+    state.sounds.forEach(function (s) {
+      var k = String(s.key || "").trim().toUpperCase();
+      if (k) used.add(k);
+    });
+    return HOTKEY_POOL.find(function (key) {
+      return !used.has(key);
+    }) || "";
+  }
+
+  function resolveImportTargetCategory() {
+    var needsPicker = state.selectedCategory === "all" || state.desktopLayout !== "single";
+    var raw = needsPicker
+      ? (dom.urlCategorySelect ? dom.urlCategorySelect.value : "")
+      : state.selectedCategory;
+    return String(raw || "").trim();
+  }
+
+  function handleLocalUploadSubmit() {
+    if (state.isUploadingLocal || state.isDownloading) return;
+
+    var files = (state.selectedLocalFiles || []).slice();
+    if (files.length === 0) {
+      showUrlInlineAlert("Pilih minimal satu file audio lokal terlebih dahulu.");
+      if (dom.localFileTrigger && typeof dom.localFileTrigger.focus === "function") {
+        dom.localFileTrigger.focus();
+      }
+      return;
+    }
+
+    var targetCategory = resolveImportTargetCategory();
+    if (!targetCategory || targetCategory.toLowerCase() === "semua") {
+      showUrlInlineAlert("Pilih kategori tujuan terlebih dahulu.");
+      return;
+    }
+
+    var targetType = dom.urlTypeSelect ? dom.urlTypeSelect.value : "sound";
+    var customName = files.length === 1 && dom.urlNameInput ? dom.urlNameInput.value.trim() : "";
+
+    clearUrlInlineAlert();
+    state.isUploadingLocal = true;
+    state.localUploadProgressText = files.length > 1
+      ? "Mengupload (1/" + files.length + ")..."
+      : "Mengupload...";
+    syncUrlImportBarUI();
+
+    checkHelperHealth().then(function (alive) {
+      if (!alive) {
+        var addedOffline = [];
+        files.forEach(function (file) {
+          var blobUrl = URL.createObjectURL(file);
+          state.objectUrls.push(blobUrl);
+          var displayName = customName || extractDefaultName(file.name);
+          var key = pickUnusedHotkeyFromState();
+          var item = appendDownloadedSound({
+            path: blobUrl,
+            type: targetType,
+            category: targetCategory,
+            key: key
+          }, displayName);
+          addedOffline.push(item);
+        });
+        return { persisted: false, added: addedOffline };
+      }
+
+      if (!state.helperSupportsUpload) {
+        throw new Error("Server helper lokal masih menjalankan versi lama (belum mendukung upload lokal). Hentikan (Ctrl+C) lalu jalankan ulang \"node server.js\" atau \"Start Downloader.bat\", kemudian coba lagi.");
+      }
+
+      var uploaded = [];
+      var chain = Promise.resolve();
+      files.forEach(function (file, idx) {
+        chain = chain.then(function () {
+          state.localUploadProgressText = files.length > 1
+            ? "Mengupload (" + (idx + 1) + "/" + files.length + ")..."
+            : "Mengupload...";
+          syncUrlImportBarUI();
+
+          var params = new URLSearchParams({
+            category: targetCategory,
+            type: targetType,
+            customName: files.length === 1 ? customName : "",
+            fileName: file.name || "sound.mp3"
+          });
+
+          return window.fetch(LOCAL_HELPER_ORIGIN + "/api/upload?" + params.toString(), {
+            method: "POST",
+            headers: {
+              "Content-Type": file.type || "application/octet-stream"
+            },
+            body: file
+          }).then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (payload) {
+              if (!res.ok || !payload.ok) {
+                if (res.status === 405 || res.status === 404) {
+                  throw new Error("Server helper lokal masih menjalankan versi lama (belum mendukung upload lokal). Hentikan (Ctrl+C) lalu jalankan ulang \"node server.js\" atau \"Start Downloader.bat\", kemudian coba lagi.");
+                }
+                throw new Error(payload.error || "Gagal mengupload " + file.name + " (HTTP " + res.status + ").");
+              }
+              var added = appendDownloadedSound(payload.sound, payload.displayName);
+              uploaded.push(added);
+            });
+          });
+        });
+      });
+
+      return chain.then(function () {
+        return { persisted: true, added: uploaded };
+      });
+    }).then(function (result) {
+      state.selectedLocalFiles = [];
+      state.urlDraftName = "";
+      if (dom.localFileInput) dom.localFileInput.value = "";
+      if (dom.urlNameInput) dom.urlNameInput.value = "";
+      clearUrlInlineAlert();
+
+      var addedList = result.added || [];
+      if (result.persisted) {
+        if (addedList.length === 1) {
+          var single = addedList[0];
+          showToast("success", "\"" + single.name + "\" berhasil diupload ke kategori " + single.category + (single.key ? " (Tombol " + single.key + ")" : "") + ".");
+        } else {
+          showToast("success", addedList.length + " file audio berhasil diupload ke kategori " + targetCategory + ".");
+        }
+      } else {
+        var offlineLabel = addedList.length === 1
+          ? "\"" + addedList[0].name + "\""
+          : addedList.length + " file audio";
+        showToast("warning", offlineLabel + " ditambahkan ke kategori " + targetCategory + " untuk sesi ini (helper offline). Jalankan Start Downloader.bat agar tersimpan permanen.");
+      }
+    }).catch(function (err) {
+      showUrlInlineAlert(err && err.message ? err.message : "Terjadi kesalahan saat mengupload file lokal.");
+    }).finally(function () {
+      state.isUploadingLocal = false;
+      state.localUploadProgressText = "";
+      syncUrlImportBarUI();
+    });
+  }
+
   function handleUrlDownloadSubmit(ev) {
     ev.preventDefault();
-    if (state.isDownloading) return;
+    if (state.importMode === "local") {
+      handleLocalUploadSubmit();
+      return;
+    }
+    if (state.isDownloading || state.isUploadingLocal) return;
 
     if (!state.apiKey) {
       showUrlInlineAlert("Masukkan API Key Ryhar terlebih dahulu sebelum mengunduh.");
@@ -3601,10 +3906,7 @@
       return;
     }
 
-    var targetCategory = state.selectedCategory === "all"
-      ? (dom.urlCategorySelect ? dom.urlCategorySelect.value : "")
-      : state.selectedCategory;
-    targetCategory = String(targetCategory || "").trim();
+    var targetCategory = resolveImportTargetCategory();
 
     if (!targetCategory || targetCategory.toLowerCase() === "semua") {
       showUrlInlineAlert("Pilih kategori tujuan terlebih dahulu.");
@@ -4095,6 +4397,59 @@
       dom.urlImportForm.addEventListener("submit", handleUrlDownloadSubmit);
     }
 
+    (dom.importModeButtons || []).forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var mode = btn.getAttribute("data-import-mode") || "url";
+        setImportMode(mode);
+      });
+    });
+
+    if (dom.localFileTrigger && dom.localFileInput) {
+      dom.localFileTrigger.addEventListener("click", function () {
+        dom.localFileInput.value = "";
+        dom.localFileInput.click();
+      });
+    }
+
+    if (dom.localFileInput) {
+      dom.localFileInput.addEventListener("change", function () {
+        if (dom.localFileInput.files && dom.localFileInput.files.length > 0) {
+          handleLocalFilesSelected(dom.localFileInput.files);
+        }
+      });
+    }
+
+    if (dom.localFileClear) {
+      dom.localFileClear.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        clearSelectedLocalFiles();
+        clearUrlInlineAlert();
+      });
+    }
+
+    if (dom.localFileDropzone) {
+      dom.localFileDropzone.addEventListener("dragenter", function (ev) {
+        ev.preventDefault();
+        dom.localFileDropzone.classList.add("is-dragover");
+      });
+      dom.localFileDropzone.addEventListener("dragover", function (ev) {
+        ev.preventDefault();
+        dom.localFileDropzone.classList.add("is-dragover");
+      });
+      dom.localFileDropzone.addEventListener("dragleave", function (ev) {
+        if (!ev.relatedTarget || !dom.localFileDropzone.contains(ev.relatedTarget)) {
+          dom.localFileDropzone.classList.remove("is-dragover");
+        }
+      });
+      dom.localFileDropzone.addEventListener("drop", function (ev) {
+        ev.preventDefault();
+        dom.localFileDropzone.classList.remove("is-dragover");
+        if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length > 0) {
+          handleLocalFilesSelected(ev.dataTransfer.files);
+        }
+      });
+    }
+
     if (dom.urlImportToggle && dom.urlImportBar) {
       dom.urlImportToggle.addEventListener("click", function () {
         setUrlImportBarOpen(!dom.urlImportBar.classList.contains("is-open"));
@@ -4320,6 +4675,7 @@
     syncQueueModeToggleUI();
     syncApiKeyUI();
     setDesktopLayout(state.desktopLayout, true);
+    setImportMode(state.importMode, true);
     syncGlobalStatusUI();
     syncQueuePanelUI();
     syncUrlImportBarUI();

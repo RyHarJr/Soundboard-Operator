@@ -315,14 +315,14 @@
         </div>
       </section>
 
-      <section id="url-import-bar" class="url-import-bar" aria-label="Unduh audio dari URL YouTube atau TikTok">
+      <section id="url-import-bar" class="url-import-bar" aria-label="Tambah sound dari URL atau upload file lokal">
         <div class="url-import-header">
           <div class="url-import-title-group">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
             </svg>
-            <span class="url-import-title">Tambah dari URL</span>
+            <span class="url-import-title">Tambah Sound</span>
             <span id="url-target-label" class="url-target-label">Ke kategori: Award</span>
           </div>
           <button type="button" id="url-import-toggle" class="url-import-toggle" aria-expanded="false" aria-controls="url-import-body">
@@ -334,20 +334,41 @@
         </div>
 
         <div id="url-import-body" class="url-import-body">
-          <div class="url-import-status-group">
-            <button type="button" id="api-key-open-btn" class="api-key-pill is-missing" title="Atur API Key Ryhar (disimpan di browser)">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
-              </svg>
-              <span id="api-key-pill-text">API Key belum diatur</span>
-            </button>
-            <span id="helper-status-pill" class="helper-status-pill is-checking" title="Status server helper / downloader">
-              <span class="helper-status-dot" aria-hidden="true"></span>
-              <span id="helper-status-text">Memeriksa helper...</span>
-            </span>
+          <div class="url-import-meta-row">
+            <div class="import-mode-switcher" role="tablist" aria-label="Metode tambah sound">
+              <button type="button" id="import-mode-url" class="import-mode-btn is-active" data-import-mode="url" role="tab" aria-selected="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                </svg>
+                <span>Dari URL</span>
+              </button>
+              <button type="button" id="import-mode-local" class="import-mode-btn" data-import-mode="local" role="tab" aria-selected="false">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+                <span>Upload Lokal</span>
+              </button>
+            </div>
+
+            <div class="url-import-status-group">
+              <button type="button" id="api-key-open-btn" class="api-key-pill is-missing" title="Atur API Key Ryhar (disimpan di browser)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+                </svg>
+                <span id="api-key-pill-text">API Key belum diatur</span>
+              </button>
+              <span id="helper-status-pill" class="helper-status-pill is-checking" title="Status server helper / downloader">
+                <span class="helper-status-dot" aria-hidden="true"></span>
+                <span id="helper-status-text">Memeriksa helper...</span>
+              </span>
+            </div>
           </div>
+
           <form id="url-import-form" class="url-import-form" novalidate>
-            <div class="url-field-grow">
+            <div id="url-field-wrap" class="url-field-grow">
               <input
                 type="url"
                 id="url-input"
@@ -356,6 +377,33 @@
                 autocomplete="off"
                 aria-label="URL YouTube atau TikTok"
               />
+            </div>
+
+            <div id="local-file-field" class="url-field-grow local-file-field" hidden>
+              <input
+                type="file"
+                id="local-file-input"
+                accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac,.webm"
+                multiple
+                hidden
+              />
+              <div id="local-file-dropzone" class="local-file-dropzone">
+                <button type="button" id="local-file-trigger" class="local-file-trigger">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  <span id="local-file-label" class="local-file-label">Pilih file audio lokal atau seret ke sini...</span>
+                  <span id="local-file-meta" class="local-file-meta" hidden></span>
+                </button>
+                <button type="button" id="local-file-clear" class="local-file-clear" hidden aria-label="Hapus file terpilih" title="Hapus file terpilih">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
             </div>
 
             <input
@@ -420,7 +468,7 @@
             </div>
 
             <button type="submit" id="url-submit-btn" class="url-submit-btn">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg id="url-submit-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="7 10 12 15 17 10" />
                 <line x1="12" y1="15" x2="12" y2="3" />
@@ -428,6 +476,10 @@
               <span id="url-submit-label">Unduh &amp; Masuk Kategori</span>
             </button>
           </form>
+
+          <div id="local-upload-offline-note" class="modal-offline-note" hidden>
+            Helper lokal sedang offline. File yang diupload tetap bisa diputar di sesi ini, tetapi akan hilang saat refresh. Jalankan <code>Start Downloader.bat</code> agar tersimpan permanen ke folder <code>sounds/</code>.
+          </div>
 
           <div id="url-inline-alert" class="inline-alert" role="alert" hidden>
             <svg class="inline-alert-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -646,10 +698,10 @@
 
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-title">Tampilkan Bar Tambah URL</span>
-              <span class="settings-row-desc">Sembunyikan bar downloader YouTube / TikTok agar area pad lebih lega</span>
+              <span class="settings-row-title">Tampilkan Bar Tambah Sound</span>
+              <span class="settings-row-desc">Sembunyikan bar tambah sound (URL &amp; upload lokal) agar area pad lebih lega</span>
             </div>
-            <button type="button" id="url-bar-visibility-btn" class="queue-mode-toggle settings-switch is-active" role="switch" aria-checked="true" title="Tampilkan atau sembunyikan bar Tambah dari URL">
+            <button type="button" id="url-bar-visibility-btn" class="queue-mode-toggle settings-switch is-active" role="switch" aria-checked="true" title="Tampilkan atau sembunyikan bar Tambah Sound">
               <span class="queue-mode-toggle-label">Tampil</span>
               <span class="toggle-track" aria-hidden="true">
                 <span class="toggle-thumb"></span>

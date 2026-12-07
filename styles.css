@@ -1363,12 +1363,64 @@ select {
   display: none;
 }
 
+.url-import-meta-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.import-mode-switcher {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--chassis-bg);
+  width: 100%;
+}
+
+.import-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.import-mode-btn:hover {
+  color: var(--ink-primary);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.import-mode-btn.is-active {
+  background: var(--surface-pad);
+  border-color: var(--signal-cobalt-border);
+  color: #1944A8;
+  box-shadow: 0 1px 2px rgba(27, 30, 35, 0.08);
+}
+
 .url-import-status-group {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   width: 100%;
+}
+
+.api-key-pill[hidden] {
+  display: none;
 }
 
 .api-key-pill {
@@ -1472,6 +1524,116 @@ select {
   min-width: 0;
 }
 
+.url-field-grow[hidden] {
+  display: none;
+}
+
+.local-file-dropzone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  border: 1.5px dashed var(--border-strong);
+  background: var(--surface-pad);
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  min-width: 0;
+}
+
+.local-file-dropzone:hover {
+  border-color: #9A988B;
+  background: var(--surface-pad-hover);
+}
+
+.local-file-dropzone.has-files {
+  border-style: solid;
+  border-color: var(--signal-cobalt-border);
+  background: #F4F7FE;
+}
+
+.local-file-dropzone.is-dragover {
+  border-style: solid;
+  border-color: var(--signal-cobalt);
+  background: var(--signal-cobalt-soft);
+  box-shadow: 0 0 0 3px var(--signal-cobalt-soft);
+}
+
+.local-file-trigger {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 42px;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.local-file-trigger svg {
+  flex: 0 0 auto;
+  color: var(--signal-cobalt);
+}
+
+.local-file-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.local-file-dropzone.has-files .local-file-label {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.local-file-meta {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--signal-cobalt-soft);
+  color: #1944A8;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.local-file-meta[hidden],
+.local-file-clear[hidden] {
+  display: none;
+}
+
+.local-file-clear {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.local-file-clear:hover {
+  background: var(--signal-crimson-soft);
+  color: var(--signal-crimson);
+}
+
 .url-select-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1512,6 +1674,12 @@ select {
 
 .url-input::placeholder {
   color: var(--ink-muted);
+}
+
+.url-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  background: var(--surface-panel);
 }
 
 /* Tactile Hardware Select Dropdown */
@@ -3147,6 +3315,23 @@ body.is-pro-mode .keyboard-legend {
   .url-import-bar .url-import-body,
   .url-import-bar:not(.is-open) .url-import-body {
     display: flex;
+  }
+
+  .url-import-meta-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .import-mode-switcher {
+    display: inline-flex;
+    width: auto;
+  }
+
+  .import-mode-btn {
+    min-height: 34px;
+    padding: 4px 12px;
   }
 
   .url-import-bar .url-import-status-group,
