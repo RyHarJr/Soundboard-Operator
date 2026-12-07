@@ -239,6 +239,11 @@
   var keepAlivePlaying = false;
   var deferredInstallPrompt = null;
   var hasUserGesture = false;
+  var isIOSDevice = typeof navigator !== "undefined" && (
+    /iPad|iPhone|iPod/i.test(navigator.userAgent || "") ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+  var audioDeckPool = [];
   var toastQueue = [];
   var activeToastCount = 0;
 
@@ -456,6 +461,114 @@
     }
   }
 
+  function ensureAudioDeckPool() {
+    if (audioDeckPool.length > 0 || typeof Audio !== "function") return;
+    for (var i = 0; i < 2; i += 1) {
+      audioDeckPool.push({
+        audio: new Audio(),
+        inUse: false,
+        unlocked: false,
+        unlockToken: 0,
+        ephemeral: false
+      });
+    }
+  }
+
+  function unlockAudioDecks() {
+    ensureAudioDeckPool();
+    if (audioDeckPool.length === 0) return;
+    var silentUrl = getSilentKeepAliveUrl();
+    audioDeckPool.forEach(function (deck) {
+      if (deck.inUse || deck.unlocked) return;
+      deck.unlockToken += 1;
+      var token = deck.unlockToken;
+      var el = deck.audio;
+      try {
+        el.src = silentUrl;
+        el.loop = false;
+        el.preload = "auto";
+        el.volume = 0;
+        var p = el.play();
+        if (p && typeof p.then === "function") {
+          p.then(function () {
+            deck.unlocked = true;
+            if (!deck.inUse && deck.unlockToken === token) {
+              try {
+                el.pause();
+                el.currentTime = 0;
+              } catch (_err) {}
+            }
+          }).catch(function () {});
+        } else {
+          deck.unlocked = true;
+          if (!deck.inUse && deck.unlockToken === token) {
+            try {
+              el.pause();
+              el.currentTime = 0;
+            } catch (_err) {}
+          }
+        }
+      } catch (_err) {}
+    });
+  }
+
+  function acquireAudioDeck(path) {
+    ensureAudioDeckPool();
+    var deck = audioDeckPool.find(function (d) {
+      return !d.inUse;
+    });
+    if (!deck) {
+      deck = {
+        audio: new Audio(),
+        inUse: true,
+        unlocked: false,
+        unlockToken: 0,
+        ephemeral: true
+      };
+    } else {
+      deck.inUse = true;
+      deck.unlockToken += 1;
+    }
+
+    var el = deck.audio;
+    el.onended = null;
+    el.onerror = null;
+    el.ontimeupdate = null;
+    el.loop = false;
+    el.preload = "auto";
+    if (path) {
+      el.src = path;
+    }
+    return deck;
+  }
+
+  function releaseAudioDeck(deck) {
+    if (!deck) return;
+    var el = deck.audio;
+    if (el) {
+      el.onended = null;
+      el.onerror = null;
+      el.ontimeupdate = null;
+      el.loop = false;
+      try {
+        el.pause();
+        el.currentTime = 0;
+      } catch (_err) {
+        // Ignore media reset errors
+      }
+    }
+    if (!deck.ephemeral) {
+      deck.inUse = false;
+    }
+  }
+
+  function releasePreloadedDeck(voice) {
+    if (!voice || !voice.preloadedDeck) return;
+    releaseAudioDeck(voice.preloadedDeck);
+    voice.preloadedDeck = null;
+    voice.preloadedForSoundId = null;
+  }
+
   function beginVoiceFadeOut(voice, customDurationMs, useEqualPower) {
     if (voice.state === "fading-out") return;
     var now = performance.now();
@@ -465,16 +578,25 @@
     voice.fadeStartGain = voice.currentGain;
     voice.fadeDurationMs = Math.max(40, targetFade);
     voice.useEqualPowerOut = Boolean(useEqualPower);
-    voice.preloadedAudio = null;
+    if (voice.audio) {
+      voice.audio.loop = false;
+    }
+    releasePreloadedDeck(voice);
     ensureLoopRunning();
   }
 
   function destroyVoice(voice) {
     voices.delete(voice.id);
-    if (voice.audio) {
+    releasePreloadedDeck(voice);
+    if (voice.audioDeck) {
+      releaseAudioDeck(voice.audioDeck);
+      voice.audioDeck = null;
+      voice.audio = null;
+    } else if (voice.audio) {
       voice.audio.onended = null;
       voice.audio.onerror = null;
       voice.audio.ontimeupdate = null;
+      voice.audio.loop = false;
       try {
         voice.audio.pause();
         voice.audio.currentTime = 0;
@@ -482,8 +604,6 @@
         // Ignore media reset errors
       }
     }
-    voice.preloadedAudio = null;
-    voice.preloadedForSoundId = null;
     if (voice.onStop) {
       voice.onStop();
     }
@@ -497,6 +617,9 @@
         state.queueKey = null;
         state.queueCurrentId = null;
       }
+    }
+    if (voices.size === 0 && state.backgroundMode && hasUserGesture && !isIOSDevice) {
+      startBackgroundKeepAlive();
     }
     syncPadVisuals(voice.soundId);
     syncGlobalStatusUI();
@@ -646,8 +769,7 @@
     // Clear stale preloaded track if upcoming queue order changed
     voices.forEach(function (v) {
       if (v.isQueueVoice && v.queueKey === qKey) {
-        v.preloadedAudio = null;
-        v.preloadedForSoundId = null;
+        releasePreloadedDeck(v);
       }
     });
 
@@ -666,6 +788,121 @@
     return null;
   }
 
+  function transitionVoiceInPlace(voice, target) {
+    if (!voice || !voice.audio || !target || !target.path) return false;
+    var audio = voice.audio;
+    var oldSoundId = voice.soundId;
+    var isSameTrack = voice.path === target.path;
+    var nextIsQueue = Boolean(voice.isQueueVoice && state.queueActive && voice.queueKey);
+    var nextQueueKey = nextIsQueue ? voice.queueKey : null;
+    var nextLoop = Boolean(target.loop);
+    var isHidden = Boolean(typeof document !== "undefined" && document.hidden);
+
+    voice.transitionSeq = (voice.transitionSeq || 0) + 1;
+    var currentTransitionSeq = voice.transitionSeq;
+
+    voice.soundId = target.id;
+    voice.path = target.path;
+    voice.label = target.name;
+    voice.type = target.type || "efek";
+    voice.loop = nextLoop;
+    voice.isQueueVoice = nextIsQueue;
+    voice.queueKey = nextQueueKey;
+    voice.hasSpawnedLoopSuccessor = false;
+    voice.isLoopHandover = false;
+    voice.isSuperseded = false;
+    releasePreloadedDeck(voice);
+
+    if (isHidden) {
+      voice.state = "playing";
+      voice.currentGain = 1;
+      voice.fadeInMsOverride = 0;
+      voice.useEqualPowerIn = false;
+    } else {
+      var fadeInTarget = state.fadeInMs;
+      voice.state = fadeInTarget > 15 ? "fading-in" : "playing";
+      voice.currentGain = fadeInTarget > 15 ? 0 : 1;
+      voice.fadeStartTime = performance.now();
+      voice.fadeStartGain = 0;
+      voice.fadeDurationMs = fadeInTarget;
+      voice.fadeInMsOverride = null;
+      voice.useEqualPowerIn = false;
+    }
+
+    if (nextIsQueue) {
+      state.queueCurrentId = target.id;
+      var qPos = getQueueIndex(nextQueueKey, target.id);
+      var qLabel = state.queueLabels[nextQueueKey] || "";
+      state.lastCue = "Antrian " + qLabel + " #" + (qPos + 1) + ": " + target.name + (nextLoop ? " (Loop)" : "");
+    } else {
+      state.lastCue = target.name + (nextLoop ? " (Loop)" : "");
+    }
+
+    audio.loop = Boolean(isHidden && nextLoop);
+    audio.preload = "auto";
+    applyVoiceVolume(voice);
+
+    if (isSameTrack) {
+      try {
+        audio.currentTime = 0;
+      } catch (_err) {}
+    } else {
+      audio.src = target.path;
+    }
+
+    syncPadVisuals(oldSoundId);
+    if (target.id !== oldSoundId) {
+      syncPadVisuals(target.id);
+    }
+    syncGlobalStatusUI();
+    syncQueuePanelUI();
+    ensureLoopRunning();
+
+    var retriedOnCanPlay = false;
+    function handleInPlacePlayError(err) {
+      if (err && err.name === "AbortError") return;
+      if (!voices.has(voice.id) || voice.transitionSeq !== currentTransitionSeq) return;
+      if (!retriedOnCanPlay && audio.readyState < 3 && typeof audio.addEventListener === "function") {
+        retriedOnCanPlay = true;
+        var onCanPlayRetry = function () {
+          audio.removeEventListener("canplay", onCanPlayRetry);
+          if (!voices.has(voice.id) || voice.transitionSeq !== currentTransitionSeq) return;
+          try {
+            var retryP = audio.play();
+            if (retryP && typeof retryP.catch === "function") {
+              retryP.catch(function (retryErr) {
+                if (retryErr && retryErr.name === "AbortError") return;
+                if (voices.has(voice.id) && voice.transitionSeq === currentTransitionSeq) {
+                  destroyVoice(voice);
+                  showToast("error", "Gagal memutar " + voice.label + ". Pastikan file audio tersedia.");
+                }
+              });
+            }
+          } catch (_retryErr) {
+            if (voices.has(voice.id) && voice.transitionSeq === currentTransitionSeq) {
+              destroyVoice(voice);
+            }
+          }
+        };
+        audio.addEventListener("canplay", onCanPlayRetry);
+        return;
+      }
+      destroyVoice(voice);
+      showToast("error", "Gagal memutar " + voice.label + ". Pastikan file audio tersedia.");
+    }
+
+    try {
+      var playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(handleInPlacePlayError);
+      }
+    } catch (syncErr) {
+      handleInPlacePlayError(syncErr);
+    }
+
+    return true;
+  }
+
   function startLoopHandover(voice, remainingMs) {
     if (voice.hasSpawnedLoopSuccessor || voice.state === "fading-out") {
       return;
@@ -674,6 +911,12 @@
     if (!target || !target.path) {
       return;
     }
+
+    if (typeof document !== "undefined" && document.hidden) {
+      transitionVoiceInPlace(voice, target);
+      return;
+    }
+
     voice.hasSpawnedLoopSuccessor = true;
     voice.isLoopHandover = true;
 
@@ -683,9 +926,13 @@
       ? Math.max(150, Math.min(remainingMs > 0 ? remainingMs : targetXfade, targetXfade))
       : 2000;
 
-    var preloaded = voice.preloadedForSoundId === target.id ? voice.preloadedAudio : null;
-    voice.preloadedAudio = null;
-    voice.preloadedForSoundId = null;
+    var preloadedDeck = voice.preloadedForSoundId === target.id ? voice.preloadedDeck : null;
+    if (preloadedDeck) {
+      voice.preloadedDeck = null;
+      voice.preloadedForSoundId = null;
+    } else {
+      releasePreloadedDeck(voice);
+    }
 
     var nextIsQueue = Boolean(voice.isQueueVoice && state.queueActive && voice.queueKey);
     var nextQueueKey = nextIsQueue ? voice.queueKey : null;
@@ -706,7 +953,7 @@
       isQueueVoice: nextIsQueue,
       queueKey: nextQueueKey,
       isTest: false,
-      preloadedAudio: preloaded,
+      preloadedDeck: preloadedDeck,
       fadeInMsOverride: xfadeMs,
       useEqualPowerIn: true
     });
@@ -727,6 +974,21 @@
       return;
     }
 
+    if (typeof document !== "undefined" && document.hidden) {
+      if (voice.loop && voice.audio) {
+        voice.audio.loop = true;
+        releasePreloadedDeck(voice);
+        return;
+      }
+      if (!voice.loop && voice.isQueueVoice) {
+        releasePreloadedDeck(voice);
+        if (voice.audio && voice.audio.ended) {
+          transitionVoiceInPlace(voice, target);
+        }
+        return;
+      }
+    }
+
     var durationMs = voice.getDurationMs ? voice.getDurationMs() : 0;
     if (durationMs <= 0) return;
 
@@ -734,17 +996,16 @@
     var remainingMs = durationMs - elapsedPlayMs;
     var crossfadeMs = getLoopCrossfadeMs(durationMs);
 
-    if (voice.preloadedAudio && voice.preloadedForSoundId !== target.id) {
-      voice.preloadedAudio = null;
-      voice.preloadedForSoundId = null;
+    if (voice.preloadedDeck && voice.preloadedForSoundId !== target.id) {
+      releasePreloadedDeck(voice);
     }
 
-    if (!voice.preloadedAudio && remainingMs <= crossfadeMs + 3500 && remainingMs > crossfadeMs) {
-      var nextEl = new Audio(target.path);
-      nextEl.preload = "auto";
-      nextEl.volume = 0;
-      nextEl.load();
-      voice.preloadedAudio = nextEl;
+    if (!voice.preloadedDeck && remainingMs <= crossfadeMs + 3500 && remainingMs > crossfadeMs) {
+      var nextDeck = acquireAudioDeck(target.path);
+      nextDeck.audio.preload = "auto";
+      nextDeck.audio.volume = 0;
+      nextDeck.audio.load();
+      voice.preloadedDeck = nextDeck;
       voice.preloadedForSoundId = target.id;
     }
 
@@ -826,12 +1087,19 @@
   }
 
   function startAudioVoice(opts) {
-    var audio = opts.preloadedAudio || new Audio(opts.path);
+    stopBackgroundKeepAlive();
+    var deck = opts.preloadedDeck || acquireAudioDeck(opts.path);
+    var audio = deck.audio;
+    deck.unlocked = true;
+
+    var isHidden = Boolean(typeof document !== "undefined" && document.hidden);
     audio.preload = "auto";
-    audio.loop = false;
+    audio.loop = Boolean(isHidden && opts.loop);
     audio.volume = 0;
 
-    var fadeInTarget = typeof opts.fadeInMsOverride === "number" ? opts.fadeInMsOverride : state.fadeInMs;
+    var fadeInTarget = isHidden
+      ? 0
+      : (typeof opts.fadeInMsOverride === "number" ? opts.fadeInMsOverride : state.fadeInMs);
     var id = "voice-" + (++voiceSeq);
     var now = performance.now();
     var voice = {
@@ -844,19 +1112,21 @@
       isQueueVoice: Boolean(opts.isQueueVoice),
       queueKey: opts.queueKey || null,
       isTest: Boolean(opts.isTest),
+      audioDeck: deck,
       audio: audio,
       state: fadeInTarget > 15 ? "fading-in" : "playing",
       currentGain: fadeInTarget > 15 ? 0 : 1,
       fadeStartTime: now,
       fadeStartGain: 0,
       fadeDurationMs: fadeInTarget,
-      fadeInMsOverride: typeof opts.fadeInMsOverride === "number" ? opts.fadeInMsOverride : null,
-      useEqualPowerIn: Boolean(opts.useEqualPowerIn),
+      fadeInMsOverride: isHidden ? 0 : (typeof opts.fadeInMsOverride === "number" ? opts.fadeInMsOverride : null),
+      useEqualPowerIn: Boolean(!isHidden && opts.useEqualPowerIn),
       useEqualPowerOut: false,
       hasSpawnedLoopSuccessor: false,
       isLoopHandover: false,
       isSuperseded: false,
-      preloadedAudio: null,
+      transitionSeq: 0,
+      preloadedDeck: null,
       preloadedForSoundId: null,
       getDurationMs: function () {
         return Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration * 1000 : 0;
@@ -873,6 +1143,10 @@
     ensureLoopRunning();
 
     audio.ontimeupdate = function () {
+      if (!voices.has(id)) return;
+      if (typeof document !== "undefined" && document.hidden && (voice.state === "fading-in" || voice.state === "fading-out")) {
+        tickVoices(performance.now());
+      }
       if (voices.has(id) && (voice.loop || voice.isQueueVoice)) {
         checkVoiceLoopHandover(voice);
       }
@@ -881,19 +1155,23 @@
     audio.onended = function () {
       if (!voices.has(id)) return;
       if ((voice.loop || voice.isQueueVoice) && !voice.hasSpawnedLoopSuccessor && voice.state !== "fading-out") {
-        startLoopHandover(voice, 0);
+        var autoTarget = getAutoNextTarget(voice);
+        if (autoTarget && autoTarget.path && transitionVoiceInPlace(voice, autoTarget)) {
+          return;
+        }
       }
       destroyVoice(voice);
     };
 
     audio.onerror = function () {
+      var errPath = voice.path;
       if (voices.has(id)) {
         destroyVoice(voice);
       }
       if (opts.onError) {
         opts.onError();
       } else {
-        showToast("error", "File audio gagal diputar: " + opts.path);
+        showToast("error", "File audio gagal diputar: " + errPath);
       }
     };
 
@@ -901,13 +1179,14 @@
     if (playPromise && typeof playPromise.catch === "function") {
       playPromise.catch(function (err) {
         if (err && err.name === "AbortError") return;
+        var errLabel = voice.label;
         if (voices.has(id)) {
           destroyVoice(voice);
         }
         if (opts.onError) {
           opts.onError();
         } else {
-          showToast("error", "Gagal memutar " + opts.label + ". Pastikan file audio tersedia.");
+          showToast("error", "Gagal memutar " + errLabel + ". Pastikan file audio tersedia.");
         }
       });
     }
@@ -1004,6 +1283,26 @@
     state.queueActive = true;
     state.queueKey = targetKey;
     state.queueCurrentId = sound.id;
+
+    if (typeof document !== "undefined" && document.hidden) {
+      var activeVoice = null;
+      voices.forEach(function (v) {
+        if (!activeVoice && v.state !== "fading-out" && v.audio && !v.isTest) {
+          activeVoice = v;
+        }
+      });
+      if (activeVoice) {
+        Array.from(voices.values()).forEach(function (v) {
+          if (v !== activeVoice) {
+            destroyVoice(v);
+          }
+        });
+        activeVoice.isQueueVoice = true;
+        activeVoice.queueKey = targetKey;
+        transitionVoiceInPlace(activeVoice, sound);
+        return;
+      }
+    }
 
     voices.forEach(function (v) {
       v.isSuperseded = true;
@@ -1102,10 +1401,9 @@
       if (v.state !== "fading-out") {
         v.loop = sound.loop;
         if (v.audio) {
-          v.audio.loop = false;
+          v.audio.loop = Boolean(typeof document !== "undefined" && document.hidden && sound.loop);
         }
-        v.preloadedAudio = null;
-        v.preloadedForSoundId = null;
+        releasePreloadedDeck(v);
         if (sound.loop || v.isQueueVoice) {
           checkVoiceLoopHandover(v);
         }
@@ -2173,7 +2471,7 @@
   }
 
   function startBackgroundKeepAlive() {
-    if (!state.backgroundMode) return;
+    if (!state.backgroundMode || voices.size > 0 || isIOSDevice) return;
     if (!keepAliveAudio) {
       keepAliveAudio = new Audio(getSilentKeepAliveUrl());
       keepAliveAudio.loop = true;
@@ -5001,10 +5299,11 @@
 
     function markUserInteraction() {
       hasUserGesture = true;
+      unlockAudioDecks();
       if (state.keepScreenAwake && (!wakeLockSentinel || wakeLockSentinel.released)) {
         requestWakeLock();
       }
-      if (state.backgroundMode && !keepAlivePlaying) {
+      if (state.backgroundMode && !keepAlivePlaying && voices.size === 0 && !isIOSDevice) {
         startBackgroundKeepAlive();
       }
     }
@@ -5013,12 +5312,39 @@
     document.addEventListener("keydown", markUserInteraction, { passive: true });
     document.addEventListener("keydown", handleKeyDown);
     document.addEventListener("visibilitychange", function () {
-      ensureLoopRunning();
-      if (voices.size > 0) {
-        tickVoices(performance.now());
-      }
-      if (document.visibilityState === "visible" && state.keepScreenAwake) {
-        requestWakeLock();
+      if (document.hidden) {
+        Array.from(voices.values()).forEach(function (v) {
+          if (v.state === "fading-out" || v.isSuperseded || v.isLoopHandover) {
+            destroyVoice(v);
+          }
+        });
+        voices.forEach(function (v) {
+          releasePreloadedDeck(v);
+          if (v.state === "fading-in") {
+            v.currentGain = 1;
+            v.state = "playing";
+            applyVoiceVolume(v);
+          }
+          if (v.audio && v.state !== "fading-out") {
+            v.audio.loop = Boolean(v.loop);
+          }
+        });
+        ensureLoopRunning();
+      } else {
+        voices.forEach(function (v) {
+          if (v.audio) {
+            v.audio.loop = false;
+          }
+        });
+        ensureLoopRunning();
+        if (voices.size > 0) {
+          tickVoices(performance.now());
+        }
+        syncGlobalStatusUI();
+        syncQueuePanelUI();
+        if (state.keepScreenAwake) {
+          requestWakeLock();
+        }
       }
     });
 
