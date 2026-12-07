@@ -213,6 +213,18 @@ window.SOUNDBOARD_CONFIG = {
       "type": "sound",
       "category": "Random Song",
       "key": "O"
+    },
+    {
+      "path": "sounds/sound/spongebob/break-thru/Break-Thru.mp3",
+      "type": "sound",
+      "category": "Spongebob",
+      "key": "P"
+    },
+    {
+      "path": "sounds/sound/spongebob/el-dementia/El Dementia.mp3",
+      "type": "sound",
+      "category": "Spongebob",
+      "key": "A"
     }
   ]
 };
