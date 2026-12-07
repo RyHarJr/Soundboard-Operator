@@ -160,12 +160,6 @@ window.SOUNDBOARD_CONFIG = {
       "key": "D"
     },
     {
-      "path": "sounds/sound/games-song/roar/Roar.mp3",
-      "type": "sound",
-      "category": "Games Song",
-      "key": "F"
-    },
-    {
       "path": "sounds/sound/games-song/gabriela/Gabriela.mp3",
       "type": "sound",
       "category": "Games Song",
